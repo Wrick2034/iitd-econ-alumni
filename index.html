@@ -7,70 +7,161 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header>
-    <h1>IIT Delhi Economics Alumni</h1>
-    <input type="text" id="searchInput" placeholder="Search by name, company, or batch...">
-    <div id="batchFilters" style="margin-top: 15px;"></div>
+  <header class="hero">
+    <div class="hero-content">
+      <span class="badge">Department of Humanities & Social Sciences</span>
+      <h1>IIT Delhi Economics Alumni</h1>
+      <p class="subtitle">Connect with batchmates across finance, consulting, policy, and research.</p>
+      
+      <div class="controls">
+        <input type="text" id="searchInput" placeholder="Search by name, company, or batch...">
+        <select id="companyFilter">
+          <option value="All">All Companies</option>
+        </select>
+      </div>
+
+      <div id="batchFilters" class="batch-pills"></div>
+    </div>
   </header>
 
-  <main id="directory" class="grid"></main>
+  <div class="container">
+    <div class="toolbar">
+      <span id="stats" class="stats">Loading alumni...</span>
+      <button id="resetBtn" class="reset-btn" onclick="resetFilters()" style="display: none;">Reset Filters</button>
+    </div>
+
+    <main id="directory" class="grid"></main>
+  </div>
 
   <script>
     let alumniData = [];
     let selectedBatch = 'All';
+    let selectedCompany = 'All';
 
     fetch('alumni.json')
-      .then(response => {
-        if (!response.ok) throw new Error('Could not load alumni.json');
-        return response.json();
+      .then(res => {
+        if (!res.ok) throw new Error('Could not load alumni.json');
+        return res.json();
       })
       .then(data => {
         alumniData = data;
-        setupBatchButtons();
+        setupFilters();
         renderCards();
       })
-      .catch(error => {
+      .catch(err => {
         document.getElementById('directory').innerHTML = 
-          `<p style="color: red; text-align: center;">Error loading data: ${error.message}</p>`;
+          `<p class="empty-state" style="color:#b71c1c;">Error: ${err.message}</p>`;
       });
 
-    function setupBatchButtons() {
+    function setupFilters() {
       const batches = ['All', ...new Set(alumniData.map(p => p.batch).filter(Boolean))];
-      const container = document.getElementById('batchFilters');
-      container.innerHTML = batches.map(b => `
-        <button onclick="filterBatch('${b}')" style="margin: 4px; padding: 6px 12px; cursor: pointer; border-radius: 6px; border: 1px solid #ccc; background: ${b === selectedBatch ? '#b71c1c' : '#fff'}; color: ${b === selectedBatch ? '#fff' : '#333'};">
-          ${b}
+      document.getElementById('batchFilters').innerHTML = batches.map(b => `
+        <button onclick="filterBatch('${b}')" class="pill ${b === selectedBatch ? 'active' : ''}">
+          ${b === 'All' ? 'All Batches' : b}
         </button>
       `).join('');
+
+      const companies = [...new Set(alumniData.map(p => p.company?.trim()).filter(Boolean))].sort();
+      const select = document.getElementById('companyFilter');
+      select.innerHTML = '<option value="All">All Companies</option>' + 
+        companies.map(c => `<option value="${c}">${c}</option>`).join('');
+      select.value = selectedCompany;
     }
 
     function filterBatch(batch) {
       selectedBatch = batch;
-      setupBatchButtons();
+      setupFilters();
       renderCards();
+    }
+
+    function resetFilters() {
+      selectedBatch = 'All';
+      selectedCompany = 'All';
+      document.getElementById('searchInput').value = '';
+      setupFilters();
+      renderCards();
+    }
+
+    function getInitials(name) {
+      return name.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase();
+    }
+
+    function revealContact(btn, encodedNum) {
+      const rawNumber = decodeURIComponent(encodedNum);
+      const firstNum = rawNumber.split(';')[0].replace(/\D/g, '');
+      const clean10 = firstNum.slice(-10);
+
+      if (clean10.length !== 10) {
+        btn.parentElement.innerHTML = `<span class="revealed-text">📞 ${rawNumber}</span>`;
+        return;
+      }
+
+      btn.parentElement.innerHTML = `
+        <div class="revealed-box">
+          <span class="phone-display">📞 +91 ${clean10.slice(0,5)} ${clean10.slice(5)}</span>
+          <div class="actions">
+            <a href="https://wa.me{clean10}" target="_blank" rel="noopener" class="btn btn-wa">WhatsApp</a>
+            <a href="tel:+91${clean10}" class="btn btn-call">Call</a>
+          </div>
+        </div>
+      `;
     }
 
     function renderCards() {
       const term = document.getElementById('searchInput').value.toLowerCase();
+      const isFiltered = selectedBatch !== 'All' || selectedCompany !== 'All' || term.length > 0;
+      document.getElementById('resetBtn').style.display = isFiltered ? 'inline-block' : 'none';
+
       const filtered = alumniData.filter(p => {
         const matchesBatch = selectedBatch === 'All' || p.batch === selectedBatch;
+        const matchesCompany = selectedCompany === 'All' || (p.company && p.company.trim() === selectedCompany);
         const matchesSearch = Object.values(p).some(val => String(val).toLowerCase().includes(term));
-        return matchesBatch && matchesSearch;
+        return matchesBatch && matchesCompany && matchesSearch;
       });
 
+      document.getElementById('stats').textContent = `Showing ${filtered.length} of ${alumniData.length} alumni`;
+
       const container = document.getElementById('directory');
-      container.innerHTML = filtered.map(person => `
-        <div class="card">
-          <h2>${person.name || ''}</h2>
-          <p class="batch">Batch: ${person.batch || ''}</p>
-          ${person.company ? `<p><strong>${person.company}</strong></p>` : '<p style="color:#888;">Company not listed</p>'}
-          ${person.number ? `<p class="city">📞 ${person.number}</p>` : ''}
-        </div>
-      `).join('');
+      if (filtered.length === 0) {
+        container.innerHTML = '<div class="empty-state">No alumni match your current filters.</div>';
+        return;
+      }
+
+      container.innerHTML = filtered.map(person => {
+        const hasNumber = person.number && person.number.trim().length > 0;
+        const encoded = hasNumber ? encodeURIComponent(person.number.trim()) : '';
+
+        return `
+          <div class="card">
+            <div class="card-top">
+              <div class="avatar">${getInitials(person.name || 'A')}</div>
+              <div class="info">
+                <h2>${person.name || ''}</h2>
+                <span class="batch-tag">${person.batch || ''}</span>
+              </div>
+            </div>
+            
+            <div class="company-row">
+              ${person.company && person.company.trim() 
+                ? `<span class="company-name">🏢 ${person.company.trim()}</span>` 
+                : `<span class="company-empty">Organization not listed</span>`}
+            </div>
+
+            <div class="contact-area">
+              ${hasNumber 
+                ? `<button class="reveal-btn" onclick="revealContact(this, '${encoded}')">🔒 Show Contact</button>` 
+                : `<span class="no-contact">No contact shared</span>`}
+            </div>
+          </div>
+        `;
+      }).join('');
     }
 
     document.getElementById('searchInput').addEventListener('input', renderCards);
+    document.getElementById('companyFilter').addEventListener('change', (e) => {
+      selectedCompany = e.target.value;
+      renderCards();
+    });
   </script>
 </body>
 </html>
-
