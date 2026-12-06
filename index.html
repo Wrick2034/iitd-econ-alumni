@@ -4,11 +4,82 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>IITD Economics Alumni Directory</title>
-  <link rel="stylesheet" href="style.css?v=2">
+  <link rel="stylesheet" href="style.css?v=3">
+  <style>
+    .top-companies {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 20px;
+      padding: 12px 16px;
+      background: #ffffff;
+      border-radius: 12px;
+      border: 1px solid #e2e8f0;
+    }
+    .top-label {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #64748b;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      margin-right: 4px;
+    }
+    .recruiter-chip {
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      color: #334155;
+      padding: 5px 12px;
+      border-radius: 20px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .recruiter-chip:hover {
+      border-color: #b71c1c;
+      color: #b71c1c;
+    }
+    .recruiter-chip.active {
+      background: #b71c1c;
+      color: #ffffff;
+      border-color: #b71c1c;
+    }
+    .toolbar-right {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+    .sort-select {
+      padding: 6px 12px;
+      font-size: 0.85rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      box-shadow: none;
+      min-width: auto;
+    }
+    .btn-linkedin {
+      display: block;
+      width: 100%;
+      margin-top: 8px;
+      background: #e0f2fe;
+      color: #0369a1;
+      text-align: center;
+      padding: 7px 10px;
+      border-radius: 7px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      text-decoration: none;
+      transition: background 0.15s ease;
+    }
+    .btn-linkedin:hover {
+      background: #bae6fd;
+    }
+  </style>
 </head>
 <body>
   <div class="top-brand-bar">
-    <img src="econiitd_logo_0.png" alt="Economics IITD - Humanities and Social Sciences" class="dept-logo">
+    <img src="logo.png" alt="Economics IITD - Humanities and Social Sciences" class="dept-logo">
   </div>
 
   <header class="hero">
@@ -28,9 +99,19 @@
   </header>
 
   <div class="container">
+    <div id="topCompanies" class="top-companies"></div>
+
     <div class="toolbar">
       <span id="stats" class="stats">Loading alumni...</span>
-      <button id="resetBtn" class="reset-btn" onclick="resetFilters()" style="display: none;">Reset Filters</button>
+      <div class="toolbar-right">
+        <select id="sortOrder" class="sort-select">
+          <option value="batch-asc">Sort: Oldest Batch First</option>
+          <option value="batch-desc">Sort: Newest Batch First</option>
+          <option value="name-asc">Sort: Name (A–Z)</option>
+          <option value="name-desc">Sort: Name (Z–A)</option>
+        </select>
+        <button id="resetBtn" class="reset-btn" onclick="resetFilters()" style="display: none;">Reset Filters</button>
+      </div>
     </div>
 
     <main id="directory" class="grid"></main>
@@ -40,6 +121,7 @@
     let alumniData = [];
     let selectedBatch = 'All';
     let selectedCompany = 'All';
+    let sortOrder = 'batch-asc';
 
     fetch('alumni.json')
       .then(res => {
@@ -49,6 +131,7 @@
       .then(data => {
         alumniData = data;
         setupFilters();
+        renderTopCompanies();
         renderCards();
       })
       .catch(err => {
@@ -71,6 +154,39 @@
       select.value = selectedCompany;
     }
 
+    function renderTopCompanies() {
+      const counts = {};
+      alumniData.forEach(p => {
+        const comp = p.company ? p.company.trim() : '';
+        if (comp) counts[comp] = (counts[comp] || 0) + 1;
+      });
+
+      const top5 = Object.entries(counts)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 6);
+
+      const container = document.getElementById('topCompanies');
+      if (top5.length === 0) {
+        container.style.display = 'none';
+        return;
+      }
+
+      container.innerHTML = `<span class="top-label">Top Recruiters:</span>` + 
+        top5.map(([comp, count]) => `
+          <button onclick="toggleCompanyChip('${comp.replace(/'/g, "\\'")}')" 
+                  class="recruiter-chip ${selectedCompany === comp ? 'active' : ''}">
+            ${comp} (${count})
+          </button>
+        `).join('');
+    }
+
+    function toggleCompanyChip(company) {
+      selectedCompany = (selectedCompany === company) ? 'All' : company;
+      document.getElementById('companyFilter').value = selectedCompany;
+      renderTopCompanies();
+      renderCards();
+    }
+
     function filterBatch(batch) {
       selectedBatch = batch;
       setupFilters();
@@ -82,6 +198,7 @@
       selectedCompany = 'All';
       document.getElementById('searchInput').value = '';
       setupFilters();
+      renderTopCompanies();
       renderCards();
     }
 
@@ -115,11 +232,19 @@
       const isFiltered = selectedBatch !== 'All' || selectedCompany !== 'All' || term.length > 0;
       document.getElementById('resetBtn').style.display = isFiltered ? 'inline-block' : 'none';
 
-      const filtered = alumniData.filter(p => {
+      let filtered = alumniData.filter(p => {
         const matchesBatch = selectedBatch === 'All' || p.batch === selectedBatch;
         const matchesCompany = selectedCompany === 'All' || (p.company && p.company.trim() === selectedCompany);
         const matchesSearch = Object.values(p).some(val => String(val).toLowerCase().includes(term));
         return matchesBatch && matchesCompany && matchesSearch;
+      });
+
+      // Apply sorting
+      filtered.sort((a, b) => {
+        if (sortOrder === 'name-asc') return (a.name || '').localeCompare(b.name || '');
+        if (sortOrder === 'name-desc') return (b.name || '').localeCompare(a.name || '');
+        if (sortOrder === 'batch-desc') return (b.batch || '').localeCompare(a.batch || '');
+        return (a.batch || '').localeCompare(b.batch || '');
       });
 
       document.getElementById('stats').textContent = `Showing ${filtered.length} of ${alumniData.length} alumni`;
@@ -133,38 +258,45 @@
       container.innerHTML = filtered.map(person => {
         const hasNumber = person.number && person.number.trim().length > 0;
         const encoded = hasNumber ? encodeURIComponent(person.number.trim()) : '';
+        const linkedinQuery = encodeURIComponent(`${person.name || ''} ${person.company || ''} IIT Delhi`.trim());
 
         return `
           <div class="card">
-            <div class="card-top">
-              <div class="avatar">${getInitials(person.name || 'A')}</div>
-              <div class="info">
-                <h2>${person.name || ''}</h2>
-                <span class="batch-tag">${person.batch || ''}</span>
+            <div>
+              <div class="card-top">
+                <div class="avatar">${getInitials(person.name || 'A')}</div>
+                <div class="info">
+                  <h2>${person.name || ''}</h2>
+                  <span class="batch-tag">${person.batch || ''}</span>
+                </div>
               </div>
-            </div>
-            
-            <div class="company-row">
-              ${person.company && person.company.trim() 
-                ? `<span class="company-name">🏢 ${person.company.trim()}</span>` 
-                : `<span class="company-empty">Organization not listed</span>`}
+              
+              <div class="company-row">
+                ${person.company && person.company.trim() 
+                  ? `<span class="company-name">🏢 ${person.company.trim()}</span>` 
+                  : `<span class="company-empty">Organization not listed</span>`}
+              </div>
             </div>
 
             <div class="contact-area">
               ${hasNumber 
                 ? `<button class="reveal-btn" onclick="revealContact(this, '${encoded}')">🔒 Show Contact</button>` 
                 : `<span class="no-contact">No contact shared</span>`}
+              <a href="https://linkedin.com{linkedinQuery}" target="_blank" rel="noopener" class="btn-linkedin">
+                Find on LinkedIn ↗
+              </a>
             </div>
           </div>
         `;
       }).join('');
     }
-
-    document.getElementById('searchInput').addEventListener('input', renderCards);
-    document.getElementById('companyFilter').addEventListener('change', (e) => {
-      selectedCompany = e.target.value;
-      renderCards();
-    });
-  </script>
-</body>
-</html>
+document.getElementById('searchInput').addEventListener('input', renderCards);
+document.getElementById('companyFilter').addEventListener('change', (e) => {
+selectedCompany = e.target.value;
+renderTopCompanies();
+renderCards();
+});
+document.getElementById('sortOrder').addEventListener('change', (e) => {
+sortOrder = e.target.value;
+renderCards();
+});
