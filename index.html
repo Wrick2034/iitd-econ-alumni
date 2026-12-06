@@ -1,1 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IITD Economics Alumni Directory</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>IIT Delhi Economics Alumni</h1>
+    <input type="text" id="searchInput" placeholder="Search by name, company, or batch...">
+    <div id="batchFilters" style="margin-top: 15px;"></div>
+  </header>
+
+  <main id="directory" class="grid"></main>
+
+  <script>
+    let alumniData = [];
+    let selectedBatch = 'All';
+
+    fetch('alumni.json')
+      .then(response => {
+        if (!response.ok) throw new Error('Could not load alumni.json');
+        return response.json();
+      })
+      .then(data => {
+        alumniData = data;
+        setupBatchButtons();
+        renderCards();
+      })
+      .catch(error => {
+        document.getElementById('directory').innerHTML = 
+          `<p style="color: red; text-align: center;">Error loading data: ${error.message}</p>`;
+      });
+
+    function setupBatchButtons() {
+      const batches = ['All', ...new Set(alumniData.map(p => p.batch).filter(Boolean))];
+      const container = document.getElementById('batchFilters');
+      container.innerHTML = batches.map(b => `
+        <button onclick="filterBatch('${b}')" style="margin: 4px; padding: 6px 12px; cursor: pointer; border-radius: 6px; border: 1px solid #ccc; background: ${b === selectedBatch ? '#b71c1c' : '#fff'}; color: ${b === selectedBatch ? '#fff' : '#333'};">
+          ${b}
+        </button>
+      `).join('');
+    }
+
+    function filterBatch(batch) {
+      selectedBatch = batch;
+      setupBatchButtons();
+      renderCards();
+    }
+
+    function renderCards() {
+      const term = document.getElementById('searchInput').value.toLowerCase();
+      const filtered = alumniData.filter(p => {
+        const matchesBatch = selectedBatch === 'All' || p.batch === selectedBatch;
+        const matchesSearch = Object.values(p).some(val => String(val).toLowerCase().includes(term));
+        return matchesBatch && matchesSearch;
+      });
+
+      const container = document.getElementById('directory');
+      container.innerHTML = filtered.map(person => `
+        <div class="card">
+          <h2>${person.name || ''}</h2>
+          <p class="batch">Batch: ${person.batch || ''}</p>
+          ${person.company ? `<p><strong>${person.company}</strong></p>` : '<p style="color:#888;">Company not listed</p>'}
+          ${person.number ? `<p class="city">📞 ${person.number}</p>` : ''}
+        </div>
+      `).join('');
+    }
+
+    document.getElementById('searchInput').addEventListener('input', renderCards);
+  </script>
+</body>
+</html>
 
