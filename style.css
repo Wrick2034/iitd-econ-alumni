@@ -1,3 +1,17 @@
+.top-brand-bar {
+  background: #ffffff;
+  padding: 16px 20px;
+  text-align: center;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.dept-logo {
+  max-width: 460px;
+  width: 100%;
+  height: auto;
+  display: inline-block;
+}
+
 * {
   box-sizing: border-box;
 }
