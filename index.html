@@ -117,36 +117,22 @@
   </div>
 
   <!-- Alumni sign-in (email one-time code) -->
-  <dialog id="loginModal" class="modal" aria-labelledby="loginTitle">
-    <form id="emailStepForm">
-      <h3 id="loginTitle">Alumni sign in</h3>
-      <p>Enter your registered email address to receive a one-time login code.</p>
-      <div class="form-group">
-        <label for="loginEmailInput">Registered email</label>
-        <input type="email" id="loginEmailInput" required autocomplete="email" placeholder="you@example.com">
-      </div>
-      <div id="emailStatus" class="modal-status" role="alert"></div>
-      <div class="modal-actions">
-        <button type="button" class="btn-auth secondary" id="closeLoginBtn1">Cancel</button>
-        <button type="submit" class="btn-auth" id="sendOtpBtn">Send code</button>
-      </div>
-    </form>
+  <dialog id="loginModal" class="modal">
+  <form id="emailStepForm">
+    <h3>Alumni Sign In</h3>
+    <p>Enter your registered email address to receive a one-time sign-in link.</p>
+    <div class="form-group">
+      <label for="loginEmailInput">Registered Email</label>
+      <input type="email" id="loginEmailInput" required placeholder="you@example.com">
+    </div>
+    <div id="emailStatus" class="modal-status" role="alert"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn-auth secondary" id="closeLoginBtn1">Cancel</button>
+      <button type="submit" class="btn-auth" id="sendOtpBtn">Send Sign-In Link</button>
+    </div>
+  </form>
+</dialog>
 
-    <form id="otpStepForm" hidden>
-      <h3>Enter verification code</h3>
-      <p id="otpPromptText">We sent a code to your email.</p>
-      <div class="form-group">
-        <label for="otpCodeInput">Verification code</label>
-        <input type="text" id="otpCodeInput" inputmode="numeric" autocomplete="one-time-code"
-               required maxlength="8" placeholder="123456">
-      </div>
-      <div id="otpStatus" class="modal-status" role="alert"></div>
-      <div class="modal-actions">
-        <button type="button" class="btn-auth secondary" id="backToEmailBtn">Back</button>
-        <button type="submit" class="btn-auth" id="verifyOtpBtn">Verify &amp; unlock</button>
-      </div>
-    </form>
-  </dialog>
 
   <!-- Edit profile -->
   <dialog id="editModal" class="modal" aria-labelledby="editTitle">
@@ -523,53 +509,42 @@
     }
 
     // Step 1: email the one-time code
-    el.emailStepForm.addEventListener('submit', async event => {
+        el.emailStepForm.addEventListener('submit', async event => {
       event.preventDefault();
       const email = el.loginEmailInput.value.trim();
       if (!email) return;
 
       el.sendOtpBtn.disabled = true;
-      setStatus(el.emailStatus, 'Sending code...');
+      setStatus(el.emailStatus, 'Sending sign-in link...');
 
       // shouldCreateUser: false → only emails already registered in Supabase Auth can sign in.
-      const { error } = await db.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+      const { error } = await db.auth.signInWithOtp({
+        email,
+        options: {
+          shouldCreateUser: false,
+          emailRedirectTo: window.location.origin + window.location.pathname
+        }
+      });
       el.sendOtpBtn.disabled = false;
 
       if (error) return setStatus(el.emailStatus, error.message, 'error');
 
-      state.pendingEmail = email;
-      el.otpPromptText.textContent = `Enter the code we sent to ${email}.`;
-      el.otpCodeInput.value = '';
-      setStatus(el.otpStatus);
-      el.emailStepForm.hidden = true;
-      el.otpStepForm.hidden = false;
-      el.otpCodeInput.focus();
+      setStatus(
+        el.emailStatus,
+        `Check ${email} and click the "Sign in" link to unlock contacts.`,
+        'success'
+      );
     });
 
-    // Step 2: verify the code
-    el.otpStepForm.addEventListener('submit', async event => {
-      event.preventDefault();
-      const token = el.otpCodeInput.value.trim();
-      if (!token) return;
-
-      el.verifyOtpBtn.disabled = true;
-      setStatus(el.otpStatus, 'Verifying...');
-
-      const { error } = await db.auth.verifyOtp({ email: state.pendingEmail, token, type: 'email' });
-      el.verifyOtpBtn.disabled = false;
-
-      if (error) return setStatus(el.otpStatus, error.message, 'error');
-
-      el.loginModal.close();
-      await loadDirectory();
-    });
-
-    el.backToEmailBtn.addEventListener('click', () => {
-      el.otpStepForm.hidden = true;
-      el.emailStepForm.hidden = false;
-      el.loginEmailInput.focus();
-    });
     el.closeLoginBtn1.addEventListener('click', () => el.loginModal.close());
+
+    // Automatically refresh the directory when the user clicks the email sign-in link
+    db.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') {
+        state.session = session;
+        loadDirectory();
+      }
+    });
 
     /* ---------- Profile editing ---------- */
 
