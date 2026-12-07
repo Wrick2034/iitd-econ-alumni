@@ -238,8 +238,9 @@
     const SUPABASE_URL = 'https://wejnllvjxgzykfqsboip.supabase.co';
     const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_783DtjIUc6-AC5kFvMVb0A_-niQQDyP';
 
+    const HIDDEN_DIRECTORY_EMAILS = new Set(['msc.economics.iitd@gmail.com']);
     const DIRECTORY_COLUMNS = 'id,name,batch,company,role,linkedin';
-    const PRIVATE_COLUMNS = `${DIRECTORY_COLUMNS},number,is_admin`;
+    const PRIVATE_COLUMNS = `${DIRECTORY_COLUMNS},email,number,is_admin`;
 
     const configured = Boolean(window.supabase) && !SUPABASE_URL.includes('YOUR-PROJECT-REF');
     const db = configured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY) : null;
@@ -528,7 +529,7 @@
         if (list.error) throw list.error;
         if (me.error) console.warn('Could not match your profile:', me.error);
 
-        state.alumni = list.data || [];
+        state.alumni = (list.data || []).filter(p => !HIDDEN_DIRECTORY_EMAILS.has(clean(p.email).toLowerCase()));
         state.myProfile = me.data || null;
 
         renderAuthBar();
