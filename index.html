@@ -224,6 +224,8 @@
 
     const clean = value => String(value ?? '').trim();
     const isAuthenticated = () => Boolean(state.session);
+    // Phones/tablets: open LinkedIn in the same tab so the OS can hand the exact profile URL to the LinkedIn app.
+    const isTouchDevice = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
     const byText = (a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' });
     const byBatch = (a, b) => clean(a).localeCompare(clean(b), undefined, { numeric: true });
 
@@ -340,7 +342,7 @@
       const company = clean(person.company);
       const role = clean(person.role);
       const phone = clean(person.number);
-      const directURL = getSafeURL(person.linkedin);
+      const directURL = getSafeURL(person.linkedin).replace(/^http:\/\//i, 'https://');
       const isOwnCard = state.myProfile && person.id === state.myProfile.id;
 
       const query = encodeURIComponent(`${name} ${company} IIT Delhi`.replace(/\s+/g, ' ').trim());
@@ -366,7 +368,8 @@
           ${role ? `<p class="role-name">💼 ${escapeHTML(role)}</p>` : ''}
           <div class="contact-area">${contactHTML}</div>
           <a class="btn-linkedin ${directURL ? 'direct' : ''}" href="${escapeHTML(linkedinURL)}"
-             target="_blank" rel="noopener noreferrer" aria-label="${escapeHTML(linkedinAria)}">${LINKEDIN_ICON} ${linkedinLabel}</a>
+             ${isTouchDevice ? '' : 'target="_blank"'} rel="noopener noreferrer"
+             aria-label="${escapeHTML(linkedinAria)}">${LINKEDIN_ICON} ${linkedinLabel}</a>
           ${isOwnCard ? '<button type="button" class="btn-edit-card" data-auth="edit">✏️ Edit my profile</button>' : ''}
         </article>`;
     }
