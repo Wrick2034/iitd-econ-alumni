@@ -390,7 +390,7 @@
       <h4 class="pm-section-title">Career Progression</h4>
       <div id="pmTimeline"></div>
 
-      <!-- Self-service form shown only when viewing your own profile -->
+      <!-- Self-service form shown when viewing your own profile or as faculty/admin -->
       <form id="addExperienceForm" hidden style="margin-top:22px; padding-top:18px; border-top:1px solid #e2e8f0;">
         <h4 class="pm-section-title" style="margin-bottom:10px;">+ Add Previous Role</h4>
         <div class="form-group">
@@ -794,8 +794,16 @@
       if (!person) return;
       activeProfileId = person.id;
 
+      const userEmail = String(state.session?.user?.email || '').toLowerCase();
+      const isFacultyOrAdmin =
+        Boolean(state.myProfile?.is_admin) ||
+        userEmail.endsWith('@iitd.ac.in') ||
+        ['souvikganguly125@gmail.com', 'msc.economics.iitd@gmail.com'].includes(userEmail);
+
       const isOwnProfile = Boolean(state.myProfile && person.id === state.myProfile.id);
-      el.addExperienceForm.hidden = !isOwnProfile;
+      const canManageHistory = isOwnProfile || isFacultyOrAdmin;
+
+      el.addExperienceForm.hidden = !canManageHistory;
       setStatus(el.pastExpStatus);
 
       el.pmAvatar.textContent = getInitials(person.name);
@@ -840,7 +848,7 @@
           : step.changed_at
             ? new Date(step.changed_at).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })
             : 'Earlier';
-        const deleteBtn = isOwnProfile && !isCurrent && step.id
+        const deleteBtn = canManageHistory && !isCurrent && step.id
           ? ` <button type="button" data-del-history="${escapeHTML(step.id)}" style="margin-left:6px;border:none;background:none;color:#b91c1c;font-size:.75rem;cursor:pointer;text-decoration:underline;">Remove</button>`
           : '';
         return `
