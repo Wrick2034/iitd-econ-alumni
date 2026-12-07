@@ -236,15 +236,25 @@
     }
 
     function getSafeURL(rawURL) {
-      const trimmed = clean(rawURL);
+      let trimmed = String(rawURL || '').trim();
       if (!trimmed) return '';
+      if (!/^https?:\/\//i.test(trimmed)) {
+        trimmed = `https://${trimmed}`;
+      }
       try {
         const parsed = new URL(trimmed);
-        return ['http:', 'https:'].includes(parsed.protocol) ? parsed.href : '';
+        if (!['http:', 'https:'].includes(parsed.protocol)) return '';
+        if (parsed.hostname === 'linkedin.com') {
+          parsed.hostname = 'https://linkedin.com';
+        }
+        parsed.protocol = 'https:';
+        return parsed.href;
       } catch {
         return '';
       }
     }
+
+
 
     function getInitials(name) {
       return clean(name || 'Alumnus').split(/\s+/).filter(Boolean).slice(0, 2)
@@ -358,6 +368,10 @@
       } else {
         contactHTML = '<span class="no-contact">No contact shared</span>';
       }
+
+      const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+      const linkTargetAttrs = isMobile ? '' : 'target="_blank" rel="noopener noreferrer"';
+
 
       return `
         <article class="alumni-card">
