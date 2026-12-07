@@ -116,11 +116,11 @@
     </main>
   </div>
 
-  <!-- Alumni sign-in (email magic link) -->
+  <!-- Alumni sign-in (email + 6-digit code) -->
   <dialog id="loginModal" class="modal" aria-labelledby="loginTitle">
     <form id="emailStepForm">
       <h3 id="loginTitle">Alumni sign in</h3>
-      <p>Enter your registered email address and we'll send you a one-time sign-in link.</p>
+      <p>Enter your registered email address and we'll send you a 6-digit verification code.</p>
       <div class="form-group">
         <label for="loginEmailInput">Registered email</label>
         <input type="email" id="loginEmailInput" required autocomplete="email" placeholder="you@example.com">
@@ -128,7 +128,22 @@
       <div id="emailStatus" class="modal-status" role="alert"></div>
       <div class="modal-actions">
         <button type="button" class="btn-auth secondary" id="closeLoginBtn1">Cancel</button>
-        <button type="submit" class="btn-auth" id="sendOtpBtn">Send sign-in link</button>
+        <button type="submit" class="btn-auth" id="sendOtpBtn">Send code</button>
+      </div>
+    </form>
+
+    <form id="otpStepForm" hidden>
+      <h3>Enter verification code</h3>
+      <p id="otpPromptText">Enter the 6-digit code sent to your email.</p>
+      <div class="form-group">
+        <label for="otpCodeInput">6-digit code</label>
+        <input type="text" id="otpCodeInput" inputmode="numeric" autocomplete="one-time-code"
+               required maxlength="8" placeholder="123456">
+      </div>
+      <div id="otpStatus" class="modal-status" role="alert"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn-auth secondary" id="backToEmailBtn">Back</button>
+        <button type="submit" class="btn-auth" id="verifyOtpBtn">Verify &amp; unlock</button>
       </div>
     </form>
   </dialog>
@@ -137,7 +152,7 @@
   <dialog id="editModal" class="modal" aria-labelledby="editTitle">
     <form id="editForm">
       <h3 id="editTitle">Edit my profile</h3>
-      <p>Update your details below. Changes save directly to the directory.</p>
+      <p>Your current details are pre-filled below. Change what you need and save.</p>
       <div class="form-group">
         <label for="editCompany">Company / organisation</label>
         <input type="text" id="editCompany" placeholder="e.g. RBI, Citi, Accenture">
@@ -182,7 +197,8 @@
       company: 'All',
       sort: 'batch-asc',
       session: null,
-      myProfile: null
+      myProfile: null,
+      pendingEmail: ''
     };
 
     let knownUserId = null; // used to ignore repeat auth events
@@ -190,7 +206,8 @@
     const el = Object.fromEntries([
       'authBar', 'searchInput', 'companyFilter', 'batchFilters', 'topCompanies', 'sortOrder',
       'resetBtn', 'stats', 'directory', 'loginModal', 'emailStepForm', 'loginEmailInput',
-      'emailStatus', 'sendOtpBtn', 'closeLoginBtn1', 'editModal', 'editForm', 'editCompany',
+      'emailStatus', 'sendOtpBtn', 'closeLoginBtn1', 'otpStepForm', 'otpPromptText',
+      'otpCodeInput', 'otpStatus', 'backToEmailBtn', 'verifyOtpBtn', 'editModal', 'editForm', 'editCompany',
       'editRole', 'editNumber', 'editLinkedin', 'editStatus', 'saveEditBtn', 'closeEditBtn'
     ].map(id => [id, document.getElementById(id)]));
 
@@ -466,7 +483,10 @@
     /* ---------- Modals ---------- */
 
     function openLogin() {
+      el.emailStepForm.hidden = false;
+      el.otpStepForm.hidden = true;
       setStatus(el.emailStatus);
+      setStatus(el.otpStatus);
       el.loginEmailInput.value = '';
       el.loginModal.showModal();
       el.loginEmailInput.focus();
@@ -501,31 +521,54 @@
     el.authBar.addEventListener('click', handleAuthClick);
     el.directory.addEventListener('click', handleAuthClick);
 
-    // Email the sign-in link
+    // Step 1: email the 6-digit code
     el.emailStepForm.addEventListener('submit', async event => {
       event.preventDefault();
       const email = el.loginEmailInput.value.trim();
       if (!email) return;
 
       el.sendOtpBtn.disabled = true;
-      setStatus(el.emailStatus, 'Sending sign-in link...');
+      setStatus(el.emailStatus, 'Sending code...');
 
       // shouldCreateUser: false → only emails already registered in Supabase Auth can sign in.
-      const { error } = await db.auth.signInWithOtp({
-        email,
-        options: {
-          shouldCreateUser: false,
-          emailRedirectTo: window.location.origin + window.location.pathname
-        }
-      });
+      const { error } = await db.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
       el.sendOtpBtn.disabled = false;
 
       if (error) return setStatus(el.emailStatus, error.message, 'error');
-      setStatus(el.emailStatus, `Check ${email} and click the sign-in link to unlock contacts.`, 'success');
+
+      state.pendingEmail = email;
+      el.otpPromptText.textContent = `Enter the 6-digit code sent to ${email}.`;
+      el.otpCodeInput.value = '';
+      setStatus(el.otpStatus);
+      el.emailStepForm.hidden = true;
+      el.otpStepForm.hidden = false;
+      el.otpCodeInput.focus();
+    });
+
+    // Step 2: verify the code (the auth listener below closes the dialog and reloads the directory)
+    el.otpStepForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      const token = el.otpCodeInput.value.trim();
+      if (!token) return;
+
+      el.verifyOtpBtn.disabled = true;
+      setStatus(el.otpStatus, 'Verifying...');
+
+      const { error } = await db.auth.verifyOtp({ email: state.pendingEmail, token, type: 'email' });
+      el.verifyOtpBtn.disabled = false;
+
+      if (error) return setStatus(el.otpStatus, error.message, 'error');
+      el.loginModal.close();
+    });
+
+    el.backToEmailBtn.addEventListener('click', () => {
+      el.otpStepForm.hidden = true;
+      el.emailStepForm.hidden = false;
+      el.loginEmailInput.focus();
     });
     el.closeLoginBtn1.addEventListener('click', () => el.loginModal.close());
 
-    // Refresh the directory when the person signs in (via the emailed link) or out.
+    // Refresh the directory whenever the person signs in or out.
     if (db) {
       db.auth.onAuthStateChange((event, session) => {
         const userId = session?.user?.id ?? null;
