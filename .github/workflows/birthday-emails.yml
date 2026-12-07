@@ -101,7 +101,7 @@ jobs:
 
                   <div style="background-color: #7f1d1d; background: linear-gradient(135deg, #7f1d1d 0%, #991b1b 100%); padding: 28px 24px; text-align: center; color: #ffffff;">
                     <p style="margin: 0 0 6px; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; color: #fecaca; font-weight: 700;">
-                      Department of Humanities &amp; Social Sciences • IIT Delhi
+                      Economics • IIT Delhi
                     </p>
                     <h1 style="margin: 0; font-size: 26px; font-weight: 700;">Happy Birthday, ${escapeHTML(name)}! 🎂</h1>
                   </div>
