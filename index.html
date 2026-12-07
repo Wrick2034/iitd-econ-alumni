@@ -178,6 +178,10 @@
         <button type="button" class="btn-auth secondary" id="closeEditBtn">Cancel</button>
         <button type="submit" class="btn-auth" id="saveEditBtn">Save changes</button>
       </div>
+      <div class="form-group">
+        <label for="editBirthday">Birthday (optional — used for birthday wishes)</label>
+        <input type="date" id="editBirthday">
+      </div>
     </form>
   </dialog>
 
@@ -212,7 +216,7 @@
       'resetBtn', 'stats', 'directory', 'loginModal', 'emailStepForm', 'loginEmailInput',
       'emailStatus', 'sendOtpBtn', 'closeLoginBtn1', 'otpStepForm', 'otpPromptText',
       'otpCodeInput', 'otpStatus', 'backToEmailBtn', 'verifyOtpBtn', 'editModal', 'editForm', 'editCompany',
-      'editRole', 'editNumber', 'editLinkedin', 'editStatus', 'saveEditBtn', 'closeEditBtn'
+      'editRole', 'editNumber', 'editLinkedin', 'editStatus', 'saveEditBtn', 'closeEditBtn', 'editBirthday'
     ].map(id => [id, document.getElementById(id)]));
 
     const LINKEDIN_ICON = `
@@ -508,6 +512,7 @@
       el.editRole.value = state.myProfile.role || '';
       el.editNumber.value = state.myProfile.number || '';
       el.editLinkedin.value = state.myProfile.linkedin || '';
+      el.editBirthday.value = state.myProfile.birthday || '';
       setStatus(el.editStatus);
       el.editModal.showModal();
     }
@@ -612,6 +617,7 @@
         number: el.editNumber.value.trim(),
         linkedin: linkedinRaw,
         user_id: state.session.user.id,
+        birthday: el.editBirthday.value || state.myProfile.birthday || null,
         updated_at: new Date().toISOString()
       }).eq('id', state.myProfile.id);
 
