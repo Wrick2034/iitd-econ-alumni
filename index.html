@@ -392,7 +392,7 @@
 
       <!-- Self-service form shown when viewing your own profile or as faculty/admin -->
       <form id="addExperienceForm" hidden style="margin-top:22px; padding-top:18px; border-top:1px solid #e2e8f0;">
-        <h4 class="pm-section-title" style="margin-bottom:10px;">+ Add Previous Role</h4>
+        <h4 class="pm-section-title" id="expFormTitle" style="margin-bottom:10px;">+ Add Previous Role</h4>
         <div class="form-group">
           <label for="pastRoleInput">Role / Designation</label>
           <input type="text" id="pastRoleInput" required placeholder="e.g. Analyst, Research Associate">
@@ -413,6 +413,7 @@
         </div>
         <div id="pastExpStatus" class="modal-status" role="alert"></div>
         <div class="modal-actions" style="margin-top:10px;">
+          <button type="button" class="btn-auth secondary" id="cancelEditExpBtn" hidden>Cancel</button>
           <button type="submit" class="btn-auth" id="savePastExpBtn">Add to Timeline</button>
         </div>
       </form>
@@ -451,6 +452,8 @@
 
     let knownUserId = null; // used to ignore repeat auth events
     let activeProfileId = null;
+    let activeSteps = [];
+    let editingHistoryStep = null; // null = adding new, object = editing existing
 
     const el = Object.fromEntries([
       'authBar', 'searchInput', 'companyFilter', 'batchFilters', 'topCompanies', 'sortOrder',
@@ -462,8 +465,8 @@
       'addModal', 'addForm', 'addName', 'addBatch', 'addCompany', 'addRole', 'addEmail',
       'addNumber', 'addLinkedin', 'addBirthday', 'addStatus', 'saveAddBtn', 'closeAddBtn',
       'profileModal', 'pmAvatar', 'pmName', 'pmBatch', 'pmMeta', 'pmTimeline', 'closeProfileBtn',
-      'addExperienceForm', 'pastRoleInput', 'pastCompanyInput', 'pastDateInput',
-      'pastEndDateInput', 'pastExpStatus', 'savePastExpBtn'
+      'addExperienceForm', 'expFormTitle', 'pastRoleInput', 'pastCompanyInput', 'pastDateInput',
+      'pastEndDateInput', 'pastExpStatus', 'cancelEditExpBtn', 'savePastExpBtn'
     ].map(id => [id, document.getElementById(id)]));
 
     const LINKEDIN_ICON = `
@@ -795,10 +798,22 @@
       el.addName.focus();
     }
 
+    function resetExpForm() {
+      editingHistoryStep = null;
+      el.addExperienceForm.reset();
+      el.expFormTitle.textContent = '+ Add Previous Role';
+      el.savePastExpBtn.textContent = 'Add to Timeline';
+      el.cancelEditExpBtn.hidden = true;
+      setStatus(el.pastExpStatus);
+    }
+
+    el.cancelEditExpBtn.addEventListener('click', resetExpForm);
+
     async function openProfileModal(alumniId) {
       const person = state.alumni.find(a => String(a.id) === String(alumniId));
       if (!person) return;
       activeProfileId = person.id;
+      resetExpForm();
 
       const userEmail = String(state.session?.user?.email || '').toLowerCase();
       const isFacultyOrAdmin =
@@ -808,9 +823,7 @@
 
       const isOwnProfile = Boolean(state.myProfile && person.id === state.myProfile.id);
       const canManageHistory = isOwnProfile || isFacultyOrAdmin;
-
       el.addExperienceForm.hidden = !canManageHistory;
-      setStatus(el.pastExpStatus);
 
       el.pmAvatar.textContent = getInitials(person.name);
       el.pmName.textContent = person.name || 'Alumnus';
@@ -840,6 +853,7 @@
       if (!steps.length && (person.company || person.role)) {
         steps = [{ id: null, new_company: person.company, new_role: person.role, changed_at: null, ended_at: null }];
       }
+      activeSteps = steps;
 
       if (!steps.length) {
         el.pmTimeline.innerHTML = '<p style="color:#64748b;font-size:.88rem;">No career history recorded yet.</p>';
@@ -853,6 +867,7 @@
         const isOrigin = index === steps.length - 1 && steps.length > 1;
         const startStr = step.changed_at ? fmtMonth(step.changed_at) : '';
         const endStr = step.ended_at ? fmtMonth(step.ended_at) : '';
+
         let dateLabel = 'Earlier';
         if (isCurrent) {
           dateLabel = startStr ? `${startStr} – Present` : 'Present';
@@ -861,19 +876,58 @@
         } else if (startStr) {
           dateLabel = startStr;
         }
+
+        const editBtn = canManageHistory
+          ? ` <button type="button" data-edit-history="${index}" style="margin-left:8px;border:none;background:none;color:#1d4ed8;font-size:.75rem;cursor:pointer;text-decoration:underline;">Edit</button>`
+          : '';
         const deleteBtn = canManageHistory && !isCurrent && step.id
           ? ` <button type="button" data-del-history="${escapeHTML(step.id)}" style="margin-left:6px;border:none;background:none;color:#b91c1c;font-size:.75rem;cursor:pointer;text-decoration:underline;">Remove</button>`
           : '';
+
         return `
           <div class="career-node ${isCurrent ? 'current' : ''} ${isOrigin ? 'origin' : ''}">
             <div class="career-role">${escapeHTML(step.new_role || 'Role not specified')}</div>
             <div class="career-company">🏢 ${escapeHTML(step.new_company || 'Organisation not specified')}</div>
-            <span class="career-date">${escapeHTML(dateLabel)}</span>${deleteBtn}
+            <span class="career-date">${escapeHTML(dateLabel)}</span>${editBtn}${deleteBtn}
           </div>`;
       }).join('')}</div>`;
     }
 
-    // Handle adding a previous role
+    // Handle clicking "Edit" or "Remove" on any timeline node
+    el.pmTimeline.addEventListener('click', async event => {
+      const editBtn = event.target.closest('[data-edit-history]');
+      if (editBtn) {
+        const idx = Number(editBtn.dataset.editHistory);
+        const step = activeSteps[idx];
+        if (!step) return;
+
+        editingHistoryStep = { ...step, isCurrent: idx === 0 };
+        el.pastRoleInput.value = step.new_role || '';
+        el.pastCompanyInput.value = step.new_company || '';
+        el.pastDateInput.value = step.changed_at ? step.changed_at.slice(0, 7) : '';
+        el.pastEndDateInput.value = step.ended_at ? step.ended_at.slice(0, 7) : '';
+
+        el.expFormTitle.textContent = idx === 0 ? '✏️ Edit Current Role' : '✏️ Edit Past Role';
+        el.savePastExpBtn.textContent = 'Save Changes';
+        el.cancelEditExpBtn.hidden = false;
+        setStatus(el.pastExpStatus);
+        el.addExperienceForm.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        return;
+      }
+
+      const delBtn = event.target.closest('[data-del-history]');
+      if (!delBtn || !activeProfileId) return;
+      delBtn.disabled = true;
+      const { error } = await db.from('career_history').delete().eq('id', delBtn.dataset.delHistory);
+      if (error) {
+        delBtn.disabled = false;
+        setStatus(el.pastExpStatus, error.message, 'error');
+        return;
+      }
+      await openProfileModal(activeProfileId);
+    });
+
+    // Handle saving a new OR edited role
     el.addExperienceForm.addEventListener('submit', async event => {
       event.preventDefault();
       if (!activeProfileId) return;
@@ -885,36 +939,48 @@
       if (!role || !company || !monthVal) return;
 
       el.savePastExpBtn.disabled = true;
-      setStatus(el.pastExpStatus, 'Adding to timeline...');
+      setStatus(el.pastExpStatus, editingHistoryStep ? 'Saving changes...' : 'Adding to timeline...');
 
-      const { error } = await db.from('career_history').insert({
-        alumni_id: activeProfileId,
+      const payload = {
         new_role: role,
         new_company: company,
         changed_at: `${monthVal}-01T00:00:00Z`,
         ended_at: endMonthVal ? `${endMonthVal}-01T00:00:00Z` : null
-      });
+      };
+
+      let error = null;
+
+      if (editingHistoryStep) {
+        if (editingHistoryStep.id) {
+          ({ error } = await db
+            .from('career_history')
+            .update(payload)
+            .eq('id', editingHistoryStep.id));
+        } else {
+          ({ error } = await db
+            .from('career_history')
+            .insert({ alumni_id: activeProfileId, ...payload }));
+        }
+
+        // If editing the top/current role, also keep the main alumni card in sync
+        if (!error && editingHistoryStep.isCurrent) {
+          await db
+            .from('alumni')
+            .update({ role, company, updated_at: new Date().toISOString() })
+            .eq('id', activeProfileId);
+          await loadDirectory();
+        }
+      } else {
+        ({ error } = await db
+          .from('career_history')
+          .insert({ alumni_id: activeProfileId, ...payload }));
+      }
 
       el.savePastExpBtn.disabled = false;
       if (error) {
         return setStatus(el.pastExpStatus, error.message, 'error');
       }
 
-      el.addExperienceForm.reset();
-      await openProfileModal(activeProfileId);
-    });
-
-    // Handle removing a past role
-    el.pmTimeline.addEventListener('click', async event => {
-      const delBtn = event.target.closest('[data-del-history]');
-      if (!delBtn || !activeProfileId) return;
-      delBtn.disabled = true;
-      const { error } = await db.from('career_history').delete().eq('id', delBtn.dataset.delHistory);
-      if (error) {
-        delBtn.disabled = false;
-        setStatus(el.pastExpStatus, error.message, 'error');
-        return;
-      }
       await openProfileModal(activeProfileId);
     });
 
