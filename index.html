@@ -185,6 +185,51 @@
     </form>
   </dialog>
 
+  <!-- Add alumnus (admin) -->
+  <dialog id="addModal" class="modal" aria-labelledby="addTitle">
+    <form id="addForm">
+      <h3 id="addTitle">Add new alumnus</h3>
+      <p>Add an alumnus record to the directory.</p>
+      <div class="form-group">
+        <label for="addName">Full name *</label>
+        <input type="text" id="addName" required placeholder="e.g. Ananya Sharma">
+      </div>
+      <div class="form-group">
+        <label for="addBatch">Batch</label>
+        <input type="text" id="addBatch" placeholder="e.g. 2024 or M.Sc. 2023-25">
+      </div>
+      <div class="form-group">
+        <label for="addCompany">Company / organisation</label>
+        <input type="text" id="addCompany" placeholder="e.g. RBI, Citi, Accenture">
+      </div>
+      <div class="form-group">
+        <label for="addRole">Role / designation</label>
+        <input type="text" id="addRole" placeholder="e.g. Analyst, Economist">
+      </div>
+      <div class="form-group">
+        <label for="addEmail">Email address</label>
+        <input type="email" id="addEmail" placeholder="alumnus@example.com">
+      </div>
+      <div class="form-group">
+        <label for="addNumber">Phone number</label>
+        <input type="tel" id="addNumber" placeholder="e.g. 98765 43210">
+      </div>
+      <div class="form-group">
+        <label for="addLinkedin">LinkedIn profile URL</label>
+        <input type="url" id="addLinkedin" placeholder="https://www.linkedin.com/in/their-name">
+      </div>
+      <div class="form-group">
+        <label for="addBirthday">Birthday (optional)</label>
+        <input type="date" id="addBirthday">
+      </div>
+      <div id="addStatus" class="modal-status" role="alert"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn-auth secondary" id="closeAddBtn">Cancel</button>
+        <button type="submit" class="btn-auth" id="saveAddBtn">Add alumnus</button>
+      </div>
+    </form>
+  </dialog>
+
   <script>
     'use strict';
 
@@ -194,7 +239,7 @@
     const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_783DtjIUc6-AC5kFvMVb0A_-niQQDyP';
 
     const DIRECTORY_COLUMNS = 'id,name,batch,company,role,linkedin';
-    const PRIVATE_COLUMNS = `${DIRECTORY_COLUMNS},number`;
+    const PRIVATE_COLUMNS = `${DIRECTORY_COLUMNS},number,is_admin`;
 
     const configured = Boolean(window.supabase) && !SUPABASE_URL.includes('YOUR-PROJECT-REF');
     const db = configured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY) : null;
@@ -216,7 +261,9 @@
       'resetBtn', 'stats', 'directory', 'loginModal', 'emailStepForm', 'loginEmailInput',
       'emailStatus', 'sendOtpBtn', 'closeLoginBtn1', 'otpStepForm', 'otpPromptText',
       'otpCodeInput', 'otpStatus', 'backToEmailBtn', 'verifyOtpBtn', 'editModal', 'editForm', 'editCompany',
-      'editRole', 'editNumber', 'editLinkedin', 'editStatus', 'saveEditBtn', 'closeEditBtn', 'editBirthday'
+      'editRole', 'editNumber', 'editLinkedin', 'editStatus', 'saveEditBtn', 'closeEditBtn', 'editBirthday',
+      'addModal', 'addForm', 'addName', 'addBatch', 'addCompany', 'addRole', 'addEmail',
+      'addNumber', 'addLinkedin', 'addBirthday', 'addStatus', 'saveAddBtn', 'closeAddBtn'
     ].map(id => [id, document.getElementById(id)]));
 
     const LINKEDIN_ICON = `
@@ -228,6 +275,7 @@
 
     const clean = value => String(value ?? '').trim();
     const isAuthenticated = () => Boolean(state.session);
+    const isAdmin = () => Boolean(state.myProfile?.is_admin);
     // Phones/tablets: open LinkedIn in the same tab so the OS can hand the exact profile URL to the LinkedIn app.
     const isTouchDevice = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
     const byText = (a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' });
@@ -278,6 +326,7 @@
       const label = state.myProfile?.name || state.session.user?.email || 'Alumni';
       el.authBar.innerHTML = `
         <span class="user-badge">✓ ${escapeHTML(label)}</span>
+        ${isAdmin() ? '<button type="button" class="btn-auth" data-auth="add">+ Add Alumnus</button>' : ''}
         ${state.myProfile ? '<button type="button" class="btn-auth secondary" data-auth="edit">Edit my profile</button>' : ''}
         <button type="button" class="btn-auth secondary" data-auth="logout">Log out</button>`;
     }
@@ -472,7 +521,7 @@
 
         // Fetch only the signed-in person's own row, so other alumni's emails never reach the browser.
         const meQuery = email
-          ? db.from('alumni').select(PRIVATE_COLUMNS).ilike('email', email.replace(/[\\%_]/g, '\\$&')).maybeSingle()
+          ? db.from('alumni').select(`${PRIVATE_COLUMNS},birthday`).ilike('email', email.replace(/[\\%_]/g, '\\$&')).maybeSingle()
           : Promise.resolve({ data: null, error: null });
 
         const [list, me] = await Promise.all([listQuery, meQuery]);
@@ -517,8 +566,16 @@
       el.editModal.showModal();
     }
 
+    function openAddModal() {
+      if (!isAdmin()) return;
+      el.addForm.reset();
+      setStatus(el.addStatus);
+      el.addModal.showModal();
+      el.addName.focus();
+    }
+
     // Clicking the dimmed backdrop closes a dialog.
-    [el.loginModal, el.editModal].forEach(dialog =>
+    [el.loginModal, el.editModal, el.addModal].forEach(dialog =>
       dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); }));
 
     /* ---------- Auth events ---------- */
@@ -529,6 +586,7 @@
 
       switch (button.dataset.auth) {
         case 'login':  openLogin(); break;
+        case 'add':    openAddModal(); break;
         case 'edit':   openEditModal(); break;
         case 'logout': await db.auth.signOut(); break; // the auth listener below reloads the directory
       }
@@ -597,7 +655,7 @@
       });
     }
 
-    /* ---------- Profile editing ---------- */
+    /* ---------- Profile editing & adding ---------- */
 
     el.editForm.addEventListener('submit', async event => {
       event.preventDefault();
@@ -628,6 +686,42 @@
       await loadDirectory();
     });
     el.closeEditBtn.addEventListener('click', () => el.editModal.close());
+
+    el.addForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (!isAdmin()) return;
+
+      const name = el.addName.value.trim();
+      if (!name) return setStatus(el.addStatus, 'Please enter a name.', 'error');
+
+      const linkedinRaw = el.addLinkedin.value.trim();
+      if (linkedinRaw && !getSafeURL(linkedinRaw)) {
+        return setStatus(el.addStatus, 'Enter a full LinkedIn URL starting with https://', 'error');
+      }
+
+      const email = el.addEmail.value.trim().toLowerCase();
+
+      el.saveAddBtn.disabled = true;
+      setStatus(el.addStatus, 'Adding alumnus...');
+
+      const { error } = await db.from('alumni').insert({
+        name,
+        batch: el.addBatch.value.trim(),
+        company: el.addCompany.value.trim(),
+        role: el.addRole.value.trim(),
+        email: email || null,
+        number: el.addNumber.value.trim(),
+        linkedin: linkedinRaw,
+        birthday: el.addBirthday.value || null
+      });
+
+      el.saveAddBtn.disabled = false;
+      if (error) return setStatus(el.addStatus, error.message, 'error');
+
+      el.addModal.close();
+      await loadDirectory();
+    });
+    el.closeAddBtn.addEventListener('click', () => el.addModal.close());
 
     /* ---------- Directory events ---------- */
 
