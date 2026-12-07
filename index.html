@@ -952,10 +952,16 @@
 
       if (editingHistoryStep) {
         if (editingHistoryStep.id) {
-          ({ error } = await db
+          const { data: updatedRows, error: updErr } = await db
             .from('career_history')
             .update(payload)
-            .eq('id', editingHistoryStep.id));
+            .eq('id', editingHistoryStep.id)
+            .select('id');
+
+          error = updErr;
+          if (!error && (!updatedRows || updatedRows.length === 0)) {
+            error = { message: 'Update was blocked by database permissions. Please check your RLS update policy.' };
+          }
         } else {
           ({ error } = await db
             .from('career_history')
