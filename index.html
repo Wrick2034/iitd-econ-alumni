@@ -46,6 +46,7 @@
     .card-admin-actions { display: flex; gap: 6px; margin-top: 8px; }
     .btn-edit-card { flex: 1; padding: 7px 10px; color: #7f1d1d; background: #fef2f2; border: 1px solid #fecaca; border-radius: 7px; font: inherit; font-size: .82rem; font-weight: 600; cursor: pointer; }
     .btn-edit-card:hover { background: #fee2e2; }
+    .btn-view-profile { width: 100%; margin-top: 8px; }
     .btn-delete-card { padding: 7px 10px; color: #991b1b; background: #fff; border: 1px solid #fca5a5; border-radius: 7px; font: inherit; font-size: .82rem; font-weight: 600; cursor: pointer; }
     .btn-delete-card:hover { background: #fef2f2; }
     .btn-delete-card:disabled { opacity: .6; cursor: not-allowed; }
@@ -70,6 +71,146 @@
     .modal-status.error { color: #b91c1c; }
     .modal-status.success { color: #15803d; }
     .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
+    /* Profile & Career Progression Modal */
+    dialog.profile-modal {
+      width: min(94vw, 540px);
+      padding: 0;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+      overflow: hidden;
+    }
+    dialog.profile-modal::backdrop {
+      background: rgba(15, 23, 42, 0.6);
+      backdrop-filter: blur(2px);
+    }
+    .pm-header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 22px 24px;
+      background: linear-gradient(135deg, #7f1d1d 0%, #991b1b 100%);
+      color: #fff;
+    }
+    .pm-avatar {
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.18);
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 1.15rem;
+      flex-shrink: 0;
+    }
+    .pm-header h3 { margin: 0; font-size: 1.25rem; color: #fff; }
+    .pm-header p { margin: 4px 0 0; font-size: .85rem; color: #fecaca; }
+    .pm-close {
+      margin-left: auto;
+      background: rgba(255, 255, 255, 0.15);
+      border: none;
+      color: #fff;
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      font-size: 1.1rem;
+      cursor: pointer;
+    }
+    .pm-close:hover { background: rgba(255, 255, 255, 0.28); }
+
+    .pm-body {
+      padding: 22px 24px;
+      max-height: 72vh;
+      overflow-y: auto;
+    }
+    .pm-meta {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px;
+      padding: 12px 14px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      margin-bottom: 22px;
+      font-size: .86rem;
+      color: #334155;
+    }
+    .pm-section-title {
+      font-size: .78rem;
+      font-weight: 700;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+      color: #64748b;
+      margin: 0 0 16px;
+    }
+
+    /* Vertical Stepped Career Track */
+    .career-track {
+      position: relative;
+      padding-left: 34px;
+      margin-left: 8px;
+    }
+    .career-track::before {
+      content: '';
+      position: absolute;
+      left: 9px;
+      top: 10px;
+      bottom: 10px;
+      width: 3px;
+      border-radius: 3px;
+      background: linear-gradient(180deg, #991b1b 0%, #7c3aed 40%, #0d9488 75%, #1e3a8a 100%);
+    }
+    .career-node {
+      position: relative;
+      padding-bottom: 22px;
+    }
+    .career-node:last-child { padding-bottom: 4px; }
+    .career-node::before {
+      content: '';
+      position: absolute;
+      left: -32px;
+      top: 4px;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: #fff;
+      border: 3px solid #0d9488;
+    }
+    .career-node.current::before {
+      width: 15px;
+      height: 15px;
+      left: -33px;
+      border-color: #991b1b;
+      box-shadow: 0 0 0 4px #fee2e2;
+    }
+    .career-node.origin::before {
+      border-color: #1e3a8a;
+    }
+    .career-role {
+      font-weight: 700;
+      font-size: .95rem;
+      color: #0f172a;
+    }
+    .career-company {
+      font-size: .86rem;
+      color: #475569;
+      margin-top: 2px;
+    }
+    .career-date {
+      display: inline-block;
+      margin-top: 4px;
+      font-size: .75rem;
+      font-weight: 600;
+      color: #64748b;
+      background: #f1f5f9;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+    .career-node.current .career-date {
+      color: #991b1b;
+      background: #fef2f2;
+    }
 
     button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #fca5a5; outline-offset: 2px; }
     @media (max-width: 640px) {
@@ -234,6 +375,23 @@
     </form>
   </dialog>
 
+  <!-- Profile & Career Progression Modal -->
+  <dialog id="profileModal" class="profile-modal">
+    <div class="pm-header">
+      <div class="pm-avatar" id="pmAvatar"></div>
+      <div>
+        <h3 id="pmName"></h3>
+        <p id="pmBatch"></p>
+      </div>
+      <button type="button" class="pm-close" id="closeProfileBtn" aria-label="Close">✕</button>
+    </div>
+    <div class="pm-body">
+      <div class="pm-meta" id="pmMeta"></div>
+      <h4 class="pm-section-title">Career Progression</h4>
+      <div id="pmTimeline"></div>
+    </div>
+  </dialog>
+
   <script>
     'use strict';
 
@@ -274,7 +432,8 @@
       'editTitle', 'editSubtitle', 'editCompany', 'editRole', 'editNumber', 'editLinkedin',
       'editStatus', 'saveEditBtn', 'closeEditBtn', 'editBirthday',
       'addModal', 'addForm', 'addName', 'addBatch', 'addCompany', 'addRole', 'addEmail',
-      'addNumber', 'addLinkedin', 'addBirthday', 'addStatus', 'saveAddBtn', 'closeAddBtn'
+      'addNumber', 'addLinkedin', 'addBirthday', 'addStatus', 'saveAddBtn', 'closeAddBtn',
+      'profileModal', 'pmAvatar', 'pmName', 'pmBatch', 'pmMeta', 'pmTimeline', 'closeProfileBtn'
     ].map(id => [id, document.getElementById(id)]));
 
     const LINKEDIN_ICON = `
@@ -444,6 +603,9 @@
           ${company ? `<p class="company-name">🏢 ${escapeHTML(company)}</p>` : '<p class="company-empty">Organisation not listed</p>'}
           ${role ? `<p class="role-name">💼 ${escapeHTML(role)}</p>` : ''}
           <div class="contact-area">${contactHTML}</div>
+          <button type="button" class="btn-edit-card btn-view-profile" data-view-profile="${escapeHTML(person.id)}">
+            📈 View Career &amp; Profile
+          </button>
           <a class="btn-linkedin ${directURL ? 'direct' : ''}" href="${escapeHTML(linkedinURL)}"
              ${isTouchDevice ? '' : 'target="_blank" rel="noopener noreferrer"'}
              aria-label="${escapeHTML(linkedinAria)}">${LINKEDIN_ICON} ${linkedinLabel}</a>
@@ -603,6 +765,61 @@
       el.addName.focus();
     }
 
+    async function openProfileModal(alumniId) {
+      const person = state.alumni.find(a => String(a.id) === String(alumniId));
+      if (!person) return;
+
+      el.pmAvatar.textContent = getInitials(person.name);
+      el.pmName.textContent = person.name || 'Alumnus';
+      el.pmBatch.textContent = person.batch ? `Batch of ${person.batch}` : 'IIT Delhi Economics';
+
+      const metaItems = [
+        person.company ? `<div><strong>Current Org:</strong> ${escapeHTML(person.company)}</div>` : '',
+        person.role ? `<div><strong>Current Role:</strong> ${escapeHTML(person.role)}</div>` : '',
+        isAuthenticated() && person.number ? `<div><strong>Phone:</strong> ${escapeHTML(person.number)}</div>` : '',
+        isAuthenticated() && person.email ? `<div><strong>Email:</strong> ${escapeHTML(person.email)}</div>` : ''
+      ].filter(Boolean);
+      el.pmMeta.innerHTML = metaItems.join('') || '<div>Details not listed</div>';
+
+      el.pmTimeline.innerHTML = '<p style="color:#64748b;font-size:.88rem;">Loading career track...</p>';
+      el.profileModal.showModal();
+
+      // Fetch career history for all visitors (contains only company, role, and date)
+      const { data } = await db
+        .from('career_history')
+        .select('new_company, new_role, changed_at')
+        .eq('alumni_id', person.id)
+        .order('changed_at', { ascending: false });
+
+      let steps = data || [];
+
+      // Ensure current role is always the top node
+      if (!steps.length && (person.company || person.role)) {
+        steps = [{ new_company: person.company, new_role: person.role, changed_at: null }];
+      }
+
+      if (!steps.length) {
+        el.pmTimeline.innerHTML = '<p style="color:#64748b;font-size:.88rem;">No career history recorded yet.</p>';
+        return;
+      }
+
+      el.pmTimeline.innerHTML = `<div class="career-track">${steps.map((step, index) => {
+        const isCurrent = index === 0;
+        const isOrigin = index === steps.length - 1 && steps.length > 1;
+        const dateLabel = isCurrent
+          ? 'Present'
+          : step.changed_at
+            ? new Date(step.changed_at).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })
+            : 'Earlier';
+        return `
+          <div class="career-node ${isCurrent ? 'current' : ''} ${isOrigin ? 'origin' : ''}">
+            <div class="career-role">${escapeHTML(step.new_role || 'Role not specified')}</div>
+            <div class="career-company">🏢 ${escapeHTML(step.new_company || 'Organisation not specified')}</div>
+            <span class="career-date">${dateLabel}</span>
+          </div>`;
+      }).join('')}</div>`;
+    }
+
     async function deleteAlumnus(id, name) {
       if (!isAdmin() || !id) return;
       const label = clean(name) || 'this alumnus';
@@ -617,8 +834,9 @@
     }
 
     // Clicking the dimmed backdrop closes a dialog.
-    [el.loginModal, el.editModal, el.addModal].forEach(dialog =>
+    [el.loginModal, el.editModal, el.addModal, el.profileModal].forEach(dialog =>
       dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); }));
+    el.closeProfileBtn.addEventListener('click', () => el.profileModal.close());
 
     /* ---------- Auth events ---------- */
 
@@ -806,6 +1024,12 @@
       const phoneBtn = e.target.closest('[data-phone]');
       if (phoneBtn) {
         revealContact(phoneBtn);
+        return;
+      }
+
+      const profileBtn = e.target.closest('[data-view-profile]');
+      if (profileBtn) {
+        openProfileModal(profileBtn.dataset.viewProfile);
         return;
       }
 
