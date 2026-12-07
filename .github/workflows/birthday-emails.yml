@@ -1,0 +1,81 @@
+name: Daily Birthday Emails & Keep-Alive
+
+on:
+  schedule:
+    # Runs every day at 03:00 UTC (8:30 AM IST)
+    - cron: '0 3 * * *'
+  # Adds a manual "Run workflow" button in GitHub Actions for testing
+  workflow_dispatch:
+
+jobs:
+  send-birthday-wishes:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install Nodemailer
+        run: npm install nodemailer
+
+      - name: Check birthdays and send emails
+        uses: actions/github-script@v7
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+        with:
+          script: |
+            const nodemailer = require('nodemailer');
+
+            // Calculate today's Month & Day in IST (UTC +5:30)
+            const istNow = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+            const month = istNow.getUTCMonth() + 1;
+            const day = istNow.getUTCDate();
+
+            // Query Supabase for all alumni with a birthday saved
+            const res = await fetch(
+              `${process.env.SUPABASE_URL}/rest/v1/alumni?select=name,email,birthday&birthday=not.is.null`,
+              {
+                headers: {
+                  apikey: process.env.SUPABASE_SERVICE_KEY,
+                  Authorization: `Bearer ${process.env.SUPABASE_SERVICE_KEY}`
+                }
+              }
+            );
+
+            if (!res.ok) {
+              throw new Error(`Supabase fetch failed: ${res.status} ${await res.text()}`);
+            }
+
+            const alumni = await res.json();
+
+            const todaysBirthdays = alumni.filter(person => {
+              if (!person.birthday || !person.email) return false;
+              const [, m, d] = person.birthday.split('-').map(Number);
+              return m === month && d === day;
+            });
+
+            if (todaysBirthdays.length === 0) {
+              console.log(`Checked ${alumni.length} records. No birthdays today (${day}/${month}).`);
+              return;
+            }
+
+            const transporter = nodemailer.createTransport({
+              service: 'gmail',
+              auth: {
+                user: process.env.GMAIL_USER,
+                pass: process.env.GMAIL_APP_PASSWORD
+              }
+            });
+
+            for (const person of todaysBirthdays) {
+              await transporter.sendMail({
+                from: `"IITD Economics Alumni" <${process.env.GMAIL_USER}>`,
+                to: person.email,
+                subject: `Happy Birthday, ${person.name}! 🎂`,
+                html: `
+                  <p>Dear ${person.name},</p>
+                  <p>Wishing you a very Happy Birthday and a wonderful year ahead!</p>
+                  <p>Warm regards,<br><strong>Economics Alumni Network, IIT Delhi</strong></p>
+                `
+              });
+              console.log(`Sent birthday email to ${person.name} (${person.email})`);
+            }
