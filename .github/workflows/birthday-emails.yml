@@ -35,8 +35,7 @@ jobs:
               `${process.env.SUPABASE_URL}/rest/v1/alumni?select=name,email,birthday&birthday=not.is.null`,
               {
                 headers: {
-                  apikey: process.env.SUPABASE_SERVICE_KEY,
-                  Authorization: `Bearer ${process.env.SUPABASE_SERVICE_KEY}`
+                  apikey: process.env.SUPABASE_SERVICE_KEY
                 }
               }
             );
