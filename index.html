@@ -116,23 +116,22 @@
     </main>
   </div>
 
-  <!-- Alumni sign-in (email one-time code) -->
-  <dialog id="loginModal" class="modal">
-  <form id="emailStepForm">
-    <h3>Alumni Sign In</h3>
-    <p>Enter your registered email address to receive a one-time sign-in link.</p>
-    <div class="form-group">
-      <label for="loginEmailInput">Registered Email</label>
-      <input type="email" id="loginEmailInput" required placeholder="you@example.com">
-    </div>
-    <div id="emailStatus" class="modal-status" role="alert"></div>
-    <div class="modal-actions">
-      <button type="button" class="btn-auth secondary" id="closeLoginBtn1">Cancel</button>
-      <button type="submit" class="btn-auth" id="sendOtpBtn">Send Sign-In Link</button>
-    </div>
-  </form>
-</dialog>
-
+  <!-- Alumni sign-in (email magic link) -->
+  <dialog id="loginModal" class="modal" aria-labelledby="loginTitle">
+    <form id="emailStepForm">
+      <h3 id="loginTitle">Alumni sign in</h3>
+      <p>Enter your registered email address and we'll send you a one-time sign-in link.</p>
+      <div class="form-group">
+        <label for="loginEmailInput">Registered email</label>
+        <input type="email" id="loginEmailInput" required autocomplete="email" placeholder="you@example.com">
+      </div>
+      <div id="emailStatus" class="modal-status" role="alert"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn-auth secondary" id="closeLoginBtn1">Cancel</button>
+        <button type="submit" class="btn-auth" id="sendOtpBtn">Send sign-in link</button>
+      </div>
+    </form>
+  </dialog>
 
   <!-- Edit profile -->
   <dialog id="editModal" class="modal" aria-labelledby="editTitle">
@@ -167,15 +166,14 @@
     'use strict';
 
     /* ---------- Supabase configuration ---------- */
-    // Replace with your project URL (Project Settings → API). The publishable key is safe to expose;
-    // what protects the data is Row Level Security on your tables.
+    // The publishable key is safe to expose; Row Level Security on your tables is what protects the data.
     const SUPABASE_URL = 'https://wejnllvjxgzykfqsboip.supabase.co';
     const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_783DtjIUc6-AC5kFvMVb0A_-niQQDyP';
 
     const DIRECTORY_COLUMNS = 'id,name,batch,company,role,linkedin';
     const PRIVATE_COLUMNS = `${DIRECTORY_COLUMNS},number`;
 
-    const configured = window.supabase && !SUPABASE_URL.includes('YOUR-PROJECT-REF');
+    const configured = Boolean(window.supabase) && !SUPABASE_URL.includes('YOUR-PROJECT-REF');
     const db = configured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY) : null;
 
     const state = {
@@ -184,19 +182,17 @@
       company: 'All',
       sort: 'batch-asc',
       session: null,
-      myProfile: null,
-      pendingEmail: ''
+      myProfile: null
     };
 
-    const $ = id => document.getElementById(id);
+    let knownUserId = null; // used to ignore repeat auth events
+
     const el = Object.fromEntries([
       'authBar', 'searchInput', 'companyFilter', 'batchFilters', 'topCompanies', 'sortOrder',
       'resetBtn', 'stats', 'directory', 'loginModal', 'emailStepForm', 'loginEmailInput',
-      'emailStatus', 'sendOtpBtn', 'closeLoginBtn1', 'otpStepForm', 'otpPromptText',
-      'otpCodeInput', 'otpStatus', 'backToEmailBtn', 'verifyOtpBtn', 'editModal', 'editForm',
-      'editCompany', 'editRole', 'editNumber', 'editLinkedin', 'editStatus', 'saveEditBtn',
-      'closeEditBtn'
-    ].map(id => [id, $(id)]));
+      'emailStatus', 'sendOtpBtn', 'closeLoginBtn1', 'editModal', 'editForm', 'editCompany',
+      'editRole', 'editNumber', 'editLinkedin', 'editStatus', 'saveEditBtn', 'closeEditBtn'
+    ].map(id => [id, document.getElementById(id)]));
 
     const LINKEDIN_ICON = `
       <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
@@ -295,7 +291,9 @@
     function getFilteredAlumni() {
       const term = el.searchInput.value.trim().toLocaleLowerCase();
       // Phone numbers are searchable only once signed in (they aren't loaded otherwise).
-      const fields = isAuthenticated() ? ['name', 'batch', 'company', 'role', 'number'] : ['name', 'batch', 'company', 'role'];
+      const fields = isAuthenticated()
+        ? ['name', 'batch', 'company', 'role', 'number']
+        : ['name', 'batch', 'company', 'role'];
 
       return state.alumni
         .filter(p =>
@@ -425,14 +423,15 @@
     async function loadDirectory() {
       if (!db) {
         el.stats.textContent = 'Unable to load alumni';
-        el.directory.innerHTML = `<p class="empty-state" role="alert">Supabase isn't configured. Set
-          <code>SUPABASE_URL</code> to your project URL and check that the supabase-js script loaded.</p>`;
+        el.directory.innerHTML = `<p class="empty-state" role="alert">Supabase isn't configured. Check
+          <code>SUPABASE_URL</code> and that the supabase-js script loaded.</p>`;
         return;
       }
 
       try {
         const { data: { session } } = await db.auth.getSession();
         state.session = session;
+        knownUserId = session?.user?.id ?? null;
         const email = clean(session?.user?.email).toLowerCase();
 
         // Signed-in users read 'alumni' (includes phone numbers); everyone else reads 'public_alumni'.
@@ -440,7 +439,7 @@
           .select(session ? PRIVATE_COLUMNS : DIRECTORY_COLUMNS)
           .order('id', { ascending: true });
 
-        // Look up only the signed-in person's own row, so other alumni's emails never reach the browser.
+        // Fetch only the signed-in person's own row, so other alumni's emails never reach the browser.
         const meQuery = email
           ? db.from('alumni').select(PRIVATE_COLUMNS).ilike('email', email.replace(/[\\%_]/g, '\\$&')).maybeSingle()
           : Promise.resolve({ data: null, error: null });
@@ -467,10 +466,7 @@
     /* ---------- Modals ---------- */
 
     function openLogin() {
-      el.emailStepForm.hidden = false;
-      el.otpStepForm.hidden = true;
       setStatus(el.emailStatus);
-      setStatus(el.otpStatus);
       el.loginEmailInput.value = '';
       el.loginModal.showModal();
       el.loginEmailInput.focus();
@@ -486,30 +482,27 @@
       el.editModal.showModal();
     }
 
-    // Click on the dimmed backdrop closes a dialog.
+    // Clicking the dimmed backdrop closes a dialog.
     [el.loginModal, el.editModal].forEach(dialog =>
       dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); }));
 
     /* ---------- Auth events ---------- */
 
-    el.authBar.addEventListener('click', handleAuthClick);
-    el.directory.addEventListener('click', handleAuthClick);
-
     async function handleAuthClick(event) {
       const button = event.target.closest('[data-auth]');
       if (!button) return;
-      const action = button.dataset.auth;
 
-      if (action === 'login') openLogin();
-      else if (action === 'edit') openEditModal();
-      else if (action === 'logout') {
-        await db.auth.signOut();
-        await loadDirectory();
+      switch (button.dataset.auth) {
+        case 'login':  openLogin(); break;
+        case 'edit':   openEditModal(); break;
+        case 'logout': await db.auth.signOut(); break; // the auth listener below reloads the directory
       }
     }
+    el.authBar.addEventListener('click', handleAuthClick);
+    el.directory.addEventListener('click', handleAuthClick);
 
-    // Step 1: email the one-time code
-        el.emailStepForm.addEventListener('submit', async event => {
+    // Email the sign-in link
+    el.emailStepForm.addEventListener('submit', async event => {
       event.preventDefault();
       const email = el.loginEmailInput.value.trim();
       if (!email) return;
@@ -528,23 +521,23 @@
       el.sendOtpBtn.disabled = false;
 
       if (error) return setStatus(el.emailStatus, error.message, 'error');
-
-      setStatus(
-        el.emailStatus,
-        `Check ${email} and click the "Sign in" link to unlock contacts.`,
-        'success'
-      );
+      setStatus(el.emailStatus, `Check ${email} and click the sign-in link to unlock contacts.`, 'success');
     });
-
     el.closeLoginBtn1.addEventListener('click', () => el.loginModal.close());
 
-    // Automatically refresh the directory when the user clicks the email sign-in link
-    db.auth.onAuthStateChange((event, session) => {
-      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') {
-        state.session = session;
-        loadDirectory();
-      }
-    });
+    // Refresh the directory when the person signs in (via the emailed link) or out.
+    if (db) {
+      db.auth.onAuthStateChange((event, session) => {
+        const userId = session?.user?.id ?? null;
+        if (userId === knownUserId) return; // ignore repeat events such as tab refocus
+        knownUserId = userId;
+        // Deferred: calling Supabase inside this callback can deadlock.
+        setTimeout(() => {
+          if (userId && el.loginModal.open) el.loginModal.close();
+          loadDirectory();
+        }, 0);
+      });
+    }
 
     /* ---------- Profile editing ---------- */
 
