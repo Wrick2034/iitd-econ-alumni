@@ -11,8 +11,10 @@
   <style>
     [hidden] { display: none !important; }
 
-    .top-brand-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 20px; }
-    .auth-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    body { overflow-x: hidden; }
+    .top-brand-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 16px; padding: 12px 16px; max-width: 100%; box-sizing: border-box; }
+    .dept-logo { max-width: 100%; height: auto; }
+    .auth-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .user-badge { padding: 6px 12px; color: #7f1d1d; background: #fef2f2; border: 1px solid #fecaca; border-radius: 999px; font-size: .85rem; font-weight: 600; }
 
     .btn-auth { padding: 7px 14px; color: #fff; background: #7f1d1d; border: 0; border-radius: 8px; font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer; }
@@ -67,6 +69,8 @@
 
     button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #fca5a5; outline-offset: 2px; }
     @media (max-width: 640px) {
+      .top-brand-bar { justify-content: center; text-align: center; }
+      .auth-bar { width: 100%; justify-content: center; }
       .toolbar { align-items: flex-start; gap: 12px; }
       .toolbar-right { width: 100%; }
       .sort-select { flex: 1; }
