@@ -65,15 +65,52 @@ jobs:
               }
             });
 
-            for (const person of todaysBirthdays) {
+                        for (const person of todaysBirthdays) {
               await transporter.sendMail({
                 from: `"IITD Economics Alumni" <${process.env.GMAIL_USER}>`,
                 to: person.email,
-                subject: `Happy Birthday, ${person.name}! 🎂`,
+                subject: `Happy Birthday, ${person.name}! 🎂 | Economics, IIT Delhi`,
                 html: `
-                  <p>Dear ${person.name},</p>
-                  <p>Wishing you a very Happy Birthday and a wonderful year ahead!</p>
-                  <p>Warm regards,<br><strong>Economics Alumni Network, IIT Delhi</strong></p>
+                  <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; background-color: #f8fafc; padding: 32px 16px;">
+                    <div style="max-width: 520px; margin: 0 auto; background: #ffffff; border-radius: 14px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 4px 12px rgba(0,0,0,0.05);">
+                      
+                      <!-- Maroon Header -->
+                      <div style="background: linear-gradient(135deg, #7f1d1d 0%, #991b1b 100%); padding: 28px 24px; text-align: center; color: #ffffff;">
+                        <p style="margin: 0 0 6px; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; color: #fecaca; font-weight: 700;">
+                          Department of Humanities &amp; Social Sciences • IIT Delhi
+                        </p>
+                        <h1 style="margin: 0; font-size: 26px; font-weight: 700;">
+                          Happy Birthday, ${person.name}! 🎂
+                        </h1>
+                      </div>
+
+                      <!-- Body -->
+                      <div style="padding: 28px 24px; color: #334155; font-size: 15px; line-height: 1.6;">
+                        <p style="margin-top: 0;">Dear <strong>${person.name}</strong>,</p>
+                        <p>
+                          Warmest birthday wishes from your batchmates, faculty, and the entire <strong>IIT Delhi Economics Alumni Network</strong>! 
+                        </p>
+                        <p>
+                          We hope your day is filled with joy, good health, and celebration, and we wish you continued success in the year ahead.
+                        </p>
+
+                        <!-- CTA Button -->
+                        <div style="text-align: center; margin: 28px 0 12px;">
+                          <a href="https://github.io" 
+                             style="display: inline-block; background-color: #7f1d1d; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; padding: 12px 24px; border-radius: 8px;">
+                            Visit the Alumni Directory →
+                          </a>
+                        </div>
+                      </div>
+
+                      <!-- Footer -->
+                      <div style="background-color: #f1f5f9; padding: 16px 24px; text-align: center; font-size: 12px; color: #64748b; border-top: 1px solid #e2e8f0;">
+                        Warm regards,<br>
+                        <strong style="color: #334155;">M.Sc. Economics Alumni Network, IIT Delhi</strong>
+                      </div>
+
+                    </div>
+                  </div>
                 `
               });
               console.log(`Sent birthday email to ${person.name} (${person.email})`);
