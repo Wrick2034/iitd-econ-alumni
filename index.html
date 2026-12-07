@@ -239,22 +239,15 @@
       let trimmed = String(rawURL || '').trim();
       if (!trimmed) return '';
       if (!/^https?:\/\//i.test(trimmed)) {
-        trimmed = `https://${trimmed}`;
+        trimmed = 'https://' + trimmed;
       }
       try {
         const parsed = new URL(trimmed);
-        if (!['http:', 'https:'].includes(parsed.protocol)) return '';
-        if (parsed.hostname === 'linkedin.com') {
-          parsed.hostname = 'https://linkedin.com';
-        }
-        parsed.protocol = 'https:';
-        return parsed.href;
+        return ['http:', 'https:'].includes(parsed.protocol) ? parsed.href : '';
       } catch {
         return '';
       }
     }
-
-
 
     function getInitials(name) {
       return clean(name || 'Alumnus').split(/\s+/).filter(Boolean).slice(0, 2)
@@ -352,7 +345,7 @@
       const company = clean(person.company);
       const role = clean(person.role);
       const phone = clean(person.number);
-      const directURL = getSafeURL(person.linkedin).replace(/^http:\/\//i, 'https://');
+      const directURL = getSafeURL(person.linkedin);
       const isOwnCard = state.myProfile && person.id === state.myProfile.id;
 
       const query = encodeURIComponent(`${name} ${company} IIT Delhi`.replace(/\s+/g, ' ').trim());
@@ -369,10 +362,6 @@
         contactHTML = '<span class="no-contact">No contact shared</span>';
       }
 
-      const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-      const linkTargetAttrs = isMobile ? '' : 'target="_blank" rel="noopener noreferrer"';
-
-
       return `
         <article class="alumni-card">
           <div class="avatar" aria-hidden="true">${escapeHTML(getInitials(name))}</div>
@@ -382,7 +371,7 @@
           ${role ? `<p class="role-name">💼 ${escapeHTML(role)}</p>` : ''}
           <div class="contact-area">${contactHTML}</div>
           <a class="btn-linkedin ${directURL ? 'direct' : ''}" href="${escapeHTML(linkedinURL)}"
-             ${isTouchDevice ? '' : 'target="_blank"'} rel="noopener noreferrer"
+             ${isTouchDevice ? '' : 'target="_blank" rel="noopener noreferrer"'}
              aria-label="${escapeHTML(linkedinAria)}">${LINKEDIN_ICON} ${linkedinLabel}</a>
           ${isOwnCard ? '<button type="button" class="btn-edit-card" data-auth="edit">✏️ Edit my profile</button>' : ''}
         </article>`;
