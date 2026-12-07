@@ -6,8 +6,11 @@
   <meta name="theme-color" content="#7f1d1d">
   <meta name="description" content="Explore and connect with graduates of the IIT Delhi Economics programme.">
   <title>IITD Economics Alumni Directory</title>
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=7">
   <style>
+    [hidden] { display: none !important; }
+
+    /* Top recruiters */
     .top-companies {
       display: flex;
       flex-wrap: wrap;
@@ -24,8 +27,6 @@
       color: #64748b;
       font-size: .82rem;
       font-weight: 700;
-      letter-spacing: .04em;
-      text-transform: uppercase;
     }
     .recruiter-chip {
       padding: 6px 12px;
@@ -39,22 +40,11 @@
       cursor: pointer;
       transition: background .15s ease, border-color .15s ease, color .15s ease;
     }
-    .recruiter-chip:hover,
-    .recruiter-chip:focus-visible {
-      color: #991b1b;
-      border-color: #991b1b;
-    }
-    .recruiter-chip.active {
-      color: #fff;
-      background: #991b1b;
-      border-color: #991b1b;
-    }
-    .toolbar-right {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 10px;
-    }
+    .recruiter-chip:hover { color: #991b1b; border-color: #991b1b; }
+    .recruiter-chip.active { color: #fff; background: #991b1b; border-color: #991b1b; }
+
+    /* Toolbar */
+    .toolbar-right { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     .sort-select {
       min-width: auto;
       padding: 7px 12px;
@@ -63,10 +53,21 @@
       border-radius: 8px;
       box-shadow: none;
     }
+
+    /* Card text (fallbacks in case style.css doesn't define them) */
+    .batch-tag { margin: 0 0 8px; color: #991b1b; font-size: .8rem; font-weight: 700; }
+    .company-name, .company-empty { margin: 0 0 4px; font-size: .92rem; font-weight: 600; }
+    .company-empty { color: #94a3b8; font-weight: 500; }
+    .role-name { margin: 0 0 10px; color: #475569; font-size: .86rem; font-weight: 500; line-height: 1.35; }
+    .no-contact { color: #94a3b8; font-size: .82rem; }
+
+    /* Buttons */
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
     .btn-linkedin {
       display: flex;
       align-items: center;
       justify-content: center;
+      gap: 6px;
       width: 100%;
       margin-top: 8px;
       padding: 8px 10px;
@@ -79,17 +80,17 @@
       transition: background .15s ease;
     }
     .btn-linkedin:hover { background: #bae6fd; }
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 5px;
-    }
-    .empty-state { grid-column: 1 / -1; }
+    .btn-linkedin.direct { color: #fff; background: #0a66c2; }
+    .btn-linkedin.direct:hover { background: #004182; }
+
+    /* Revealed contact */
+    .empty-state { grid-column: 1 / -1; text-align: center; color: #64748b; padding: 40px 16px; }
     .revealed-box { display: grid; gap: 8px; }
     .phone-display { font-weight: 600; }
+    .extra-contact { color: #64748b; font-size: .78rem; }
     .actions { display: flex; flex-wrap: wrap; gap: 8px; }
     .actions a { flex: 1; text-align: center; }
+
     button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible {
       outline: 3px solid #fca5a5;
       outline-offset: 2px;
@@ -107,6 +108,7 @@
       src="econiitd_logo_0.png"
       alt="Economics, IIT Delhi — Department of Humanities and Social Sciences"
       class="dept-logo"
+      onerror="this.hidden = true"
     >
   </div>
 
@@ -119,7 +121,7 @@
         <input
           type="search"
           id="searchInput"
-          placeholder="Search by name, company, or batch..."
+          placeholder="Search by name, role, company, or batch..."
           aria-label="Search alumni"
           autocomplete="off"
         >
@@ -128,40 +130,37 @@
         </select>
       </div>
 
-      <div id="batchFilters" class="batch-pills" aria-label="Filter by batch"></div>
+      <div id="batchFilters" class="batch-pills" role="group" aria-label="Filter by batch"></div>
     </div>
   </header>
 
   <div class="container">
-    <div id="topCompanies" class="top-companies" aria-label="Top recruiters"></div>
+    <div id="topCompanies" class="top-companies" role="group" aria-label="Top recruiters" hidden></div>
 
     <div class="toolbar">
       <span id="stats" class="stats" role="status" aria-live="polite">Loading alumni...</span>
       <div class="toolbar-right">
         <select id="sortOrder" class="sort-select" aria-label="Sort alumni">
-          <option value="batch-asc">Oldest Batch First</option>
-          <option value="batch-desc">Newest Batch First</option>
+          <option value="batch-asc">Oldest batch first</option>
+          <option value="batch-desc">Newest batch first</option>
           <option value="name-asc">Name (A–Z)</option>
           <option value="name-desc">Name (Z–A)</option>
         </select>
-        <button id="resetBtn" class="reset-btn" type="button" hidden>Reset Filters</button>
+        <button id="resetBtn" class="reset-btn" type="button" hidden>Reset filters</button>
       </div>
     </div>
 
-    <main id="directory" class="grid" aria-label="Alumni directory"></main>
+    <main id="directory" class="grid" aria-label="Alumni directory">
+      <noscript><p class="empty-state">This directory needs JavaScript to load.</p></noscript>
+    </main>
   </div>
 
   <script>
     'use strict';
 
-    const state = {
-      alumni: [],
-      batch: 'All',
-      company: 'All',
-      sort: 'batch-asc'
-    };
+    const state = { alumni: [], batch: 'All', company: 'All', sort: 'batch-asc' };
 
-    const elements = {
+    const el = {
       search: document.getElementById('searchInput'),
       company: document.getElementById('companyFilter'),
       batches: document.getElementById('batchFilters'),
@@ -173,24 +172,33 @@
     };
 
     const LINKEDIN_ICON = `
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"
-           aria-hidden="true" focusable="false">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
         <path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z"/>
       </svg>`;
 
+    /* ---------- Helpers ---------- */
+
+    const clean = value => String(value ?? '').trim();
+
     function escapeHTML(value) {
-      return String(value ?? '').replace(/[&<>"']/g, character => ({
-        '&': '&amp;',
-        '<': '&lt;',
-        '>': '&gt;',
-        '"': '&quot;',
-        "'": '&#39;'
-      })[character]);
+      return String(value ?? '').replace(/[&<>"']/g, ch => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      })[ch]);
+    }
+
+    function getSafeURL(rawURL) {
+      const trimmed = clean(rawURL);
+      if (!trimmed) return '';
+      try {
+        const parsed = new URL(trimmed);
+        return ['http:', 'https:'].includes(parsed.protocol) ? parsed.href : '';
+      } catch {
+        return '';
+      }
     }
 
     function getInitials(name) {
-      return String(name || 'Alumnus')
-        .trim()
+      return clean(name || 'Alumnus')
         .split(/\s+/)
         .filter(Boolean)
         .slice(0, 2)
@@ -199,165 +207,134 @@
         .toUpperCase();
     }
 
-    function getCompanies() {
-      return [...new Set(
-        state.alumni
-          .map(person => String(person.company || '').trim())
-          .filter(Boolean)
-      )].sort((a, b) => a.localeCompare(b));
+    const byText = (a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' });
+    const byBatch = (a, b) => clean(a).localeCompare(clean(b), undefined, { numeric: true });
+
+    function debounce(fn, delay = 150) {
+      let timer;
+      return (...args) => {
+        clearTimeout(timer);
+        timer = setTimeout(() => fn(...args), delay);
+      };
     }
 
-    function setupFilters() {
-      const batches = [...new Set(
-        state.alumni.map(person => person.batch).filter(value => value != null && value !== '')
-      )].sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }));
+    /* ---------- Filters ---------- */
 
-      elements.batches.innerHTML = [
-        `<button type="button" class="pill ${state.batch === 'All' ? 'active' : ''}" data-batch="All">All Batches</button>`,
-        ...batches.map(batch => `
-          <button
-            type="button"
-            class="pill ${String(batch) === String(state.batch) ? 'active' : ''}"
-            data-batch="${escapeHTML(batch)}"
-          >${escapeHTML(batch)}</button>
-        `)
-      ].join('');
+    function renderBatchPills() {
+      const batches = [...new Set(state.alumni.map(p => clean(p.batch)).filter(Boolean))].sort(byBatch);
+      const pill = (value, label) => `
+        <button type="button" class="pill ${value === state.batch ? 'active' : ''}"
+                data-batch="${escapeHTML(value)}" aria-pressed="${value === state.batch}">
+          ${escapeHTML(label)}
+        </button>`;
 
-      elements.company.innerHTML = [
-        '<option value="All">All Companies</option>',
-        ...getCompanies().map(company =>
-          `<option value="${escapeHTML(company)}">${escapeHTML(company)}</option>`
-        )
-      ].join('');
-      elements.company.value = state.company;
+      el.batches.innerHTML = pill('All', 'All Batches') + batches.map(b => pill(b, b)).join('');
+    }
+
+    function populateCompanySelect() {
+      const companies = [...new Set(state.alumni.map(p => clean(p.company)).filter(Boolean))].sort(byText);
+      el.company.innerHTML = '<option value="All">All Companies</option>' +
+        companies.map(c => `<option value="${escapeHTML(c)}">${escapeHTML(c)}</option>`).join('');
+      el.company.value = state.company;
     }
 
     function renderTopCompanies() {
       const counts = new Map();
-
-      state.alumni.forEach(person => {
-        const company = String(person.company || '').trim();
+      state.alumni.forEach(p => {
+        const company = clean(p.company);
         if (company) counts.set(company, (counts.get(company) || 0) + 1);
       });
 
-      const topCompanies = [...counts.entries()]
-        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      const top = [...counts.entries()]
+        .sort((a, b) => b[1] - a[1] || byText(a[0], b[0]))
         .slice(0, 6);
 
-      elements.topCompanies.hidden = topCompanies.length === 0;
-      if (!topCompanies.length) {
-        elements.topCompanies.innerHTML = '';
-        return;
-      }
-
-      elements.topCompanies.innerHTML = `
-        <span class="top-label">Top Recruiters:</span>
-        ${topCompanies.map(([company, count]) => `
-          <button
-            type="button"
-            class="recruiter-chip ${state.company === company ? 'active' : ''}"
-            data-company="${escapeHTML(company)}"
-            aria-pressed="${state.company === company}"
-          >${escapeHTML(company)} (${count})</button>
-        `).join('')}
-      `;
+      el.topCompanies.hidden = top.length === 0;
+      el.topCompanies.innerHTML = top.length
+        ? `<span class="top-label">Top recruiters:</span>` + top.map(([company, count]) => `
+            <button type="button"
+                    class="recruiter-chip ${state.company === company ? 'active' : ''}"
+                    data-company="${escapeHTML(company)}"
+                    aria-pressed="${state.company === company}">
+              ${escapeHTML(company)} (${count})
+            </button>`).join('')
+        : '';
     }
 
     function getFilteredAlumni() {
-      const term = elements.search.value.trim().toLocaleLowerCase();
+      const term = el.search.value.trim().toLocaleLowerCase();
+      // Phone numbers are deliberately not searchable, so the "Show contact" step can't be bypassed.
+      const searchable = ['name', 'batch', 'company', 'role'];
 
       return state.alumni
-        .filter(person => {
-          const matchesBatch =
-            state.batch === 'All' || String(person.batch) === String(state.batch);
-
-          const personCompany = String(person.company || '').trim();
-          const matchesCompany =
-            state.company === 'All' || personCompany === state.company;
-
-          const searchableValues = Object.values(person)
-            .map(value => String(value ?? '').toLocaleLowerCase());
-          const matchesSearch =
-            !term || searchableValues.some(value => value.includes(term));
-
+        .filter(p => {
+          const matchesBatch = state.batch === 'All' || clean(p.batch) === state.batch;
+          const matchesCompany = state.company === 'All' || clean(p.company) === state.company;
+          const matchesSearch = !term ||
+            searchable.some(f => clean(p[f]).toLocaleLowerCase().includes(term));
           return matchesBatch && matchesCompany && matchesSearch;
         })
         .sort((a, b) => {
-          if (state.sort === 'name-asc') {
-            return String(a.name || '').localeCompare(String(b.name || ''));
+          switch (state.sort) {
+            case 'name-asc':  return byText(clean(a.name), clean(b.name));
+            case 'name-desc': return byText(clean(b.name), clean(a.name));
+            case 'batch-desc': return byBatch(b.batch, a.batch) || byText(clean(a.name), clean(b.name));
+            default:          return byBatch(a.batch, b.batch) || byText(clean(a.name), clean(b.name));
           }
-          if (state.sort === 'name-desc') {
-            return String(b.name || '').localeCompare(String(a.name || ''));
-          }
-          const comparison = String(a.batch || '').localeCompare(
-            String(b.batch || ''),
-            undefined,
-            { numeric: true, sensitivity: 'base' }
-          );
-          return state.sort === 'batch-desc' ? -comparison : comparison;
         });
+    }
+
+    /* ---------- Cards ---------- */
+
+    function cardHTML(person) {
+      const name = clean(person.name) || 'Name not listed';
+      const batch = clean(person.batch);
+      const company = clean(person.company);
+      const role = clean(person.role);
+      const phone = clean(person.number);
+      const directURL = getSafeURL(person.linkedin);
+
+      const query = encodeURIComponent(`${name} ${company} IIT Delhi`.replace(/\s+/g, ' ').trim());
+      const linkedinURL = directURL || `https://www.linkedin.com/search/results/people/?keywords=${query}`;
+      const linkedinLabel = directURL ? 'View profile ↗' : 'Find on LinkedIn ↗';
+      const linkedinAria = directURL
+        ? `View ${name}'s LinkedIn profile`
+        : `Search for ${name} on LinkedIn`;
+
+      return `
+        <article class="alumni-card">
+          <div class="avatar" aria-hidden="true">${escapeHTML(getInitials(name))}</div>
+          <h2>${escapeHTML(name)}</h2>
+          ${batch ? `<p class="batch-tag">${escapeHTML(batch)}</p>` : ''}
+          ${company
+            ? `<p class="company-name">🏢 ${escapeHTML(company)}</p>`
+            : '<p class="company-empty">Organisation not listed</p>'}
+          ${role ? `<p class="role-name">💼 ${escapeHTML(role)}</p>` : ''}
+          <div class="contact-area">
+            ${phone
+              ? `<button type="button" class="btn reveal-btn" data-phone="${escapeHTML(encodeURIComponent(phone))}">🔒 Show contact</button>`
+              : '<span class="no-contact">No contact shared</span>'}
+          </div>
+          <a class="btn-linkedin ${directURL ? 'direct' : ''}"
+             href="${escapeHTML(linkedinURL)}" target="_blank" rel="noopener noreferrer"
+             aria-label="${escapeHTML(linkedinAria)}">${LINKEDIN_ICON} ${linkedinLabel}</a>
+        </article>`;
     }
 
     function renderCards() {
       const filtered = getFilteredAlumni();
-      const hasActiveFilters =
-        state.batch !== 'All' ||
-        state.company !== 'All' ||
-        elements.search.value.trim() !== '';
+      const hasFilters = state.batch !== 'All' || state.company !== 'All' || el.search.value.trim() !== '';
 
-      elements.reset.hidden = !hasActiveFilters;
-      elements.stats.textContent =
-        `Showing ${filtered.length} of ${state.alumni.length} alumni`;
+      el.reset.hidden = !hasFilters;
+      el.stats.textContent = `Showing ${filtered.length} of ${state.alumni.length} alumni`;
 
-      if (!filtered.length) {
-        elements.directory.innerHTML =
-          '<div class="empty-state">No alumni match your current filters.</div>';
-        return;
-      }
-
-      elements.directory.innerHTML = filtered.map(person => {
-        const name = String(person.name || 'Name not listed');
-        const company = String(person.company || '').trim();
-        const batch = String(person.batch ?? '');
-        const phone = String(person.number || '').trim();
-        const linkedinQuery = encodeURIComponent(
-          `${name} ${company} IIT Delhi`.trim()
-        );
-        const linkedinURL =
-          `https://www.linkedin.com/search/results/all/?keywords=${linkedinQuery}`;
-
-        return `
-          <article class="alumni-card">
-            <div class="avatar" aria-hidden="true">${escapeHTML(getInitials(name))}</div>
-            <h2>${escapeHTML(name)}</h2>
-            ${batch ? `<p class="batch">${escapeHTML(batch)}</p>` : ''}
-            ${company
-              ? `<p class="company-name">🏢 ${escapeHTML(company)}</p>`
-              : '<p class="company-empty">Organization not listed</p>'}
-            <div class="contact-area">
-              ${phone
-                ? `<button
-                     type="button"
-                     class="reveal-btn"
-                     data-phone="${escapeHTML(encodeURIComponent(phone))}"
-                   >🔒 Show Contact</button>`
-                : '<span class="no-contact">No contact shared</span>'}
-            </div>
-            <a
-              class="btn-linkedin"
-              href="${linkedinURL}"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Search for ${escapeHTML(name)} on LinkedIn"
-            >${LINKEDIN_ICON} Find on LinkedIn ↗</a>
-          </article>
-        `;
-      }).join('');
+      el.directory.innerHTML = filtered.length
+        ? filtered.map(cardHTML).join('')
+        : '<p class="empty-state">No alumni match your filters. Try a different search or reset the filters.</p>';
     }
 
     function revealContact(button) {
       let rawNumber;
-
       try {
         rawNumber = decodeURIComponent(button.dataset.phone || '');
       } catch {
@@ -366,13 +343,14 @@
         return;
       }
 
-      const firstNumber = rawNumber.split(';')[0].replace(/\D/g, '');
-      const cleanNumber = firstNumber.slice(-10);
       const contactArea = button.closest('.contact-area');
+      const parts = rawNumber.split(';').map(p => p.trim()).filter(Boolean);
+      const digits = (parts[0] || '').replace(/\D/g, '').slice(-10);
 
-      if (cleanNumber.length !== 10) {
+      // Not a standard 10-digit number: show the text as-is.
+      if (digits.length !== 10) {
         const message = document.createElement('span');
-        message.className = 'revealed-text';
+        message.className = 'phone-display';
         message.textContent = `Contact: ${rawNumber}`;
         contactArea.replaceChildren(message);
         return;
@@ -380,105 +358,112 @@
 
       const phoneDisplay = document.createElement('span');
       phoneDisplay.className = 'phone-display';
-      phoneDisplay.textContent =
-        `📞 +91 ${cleanNumber.slice(0, 5)} ${cleanNumber.slice(5)}`;
+      phoneDisplay.textContent = `📞 +91 ${digits.slice(0, 5)} ${digits.slice(5)}`;
+
+      const makeLink = (className, href, text, external) => {
+        const a = document.createElement('a');
+        a.className = `btn ${className}`;
+        a.href = href;
+        a.textContent = text;
+        if (external) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
+        return a;
+      };
 
       const actions = document.createElement('div');
       actions.className = 'actions';
+      actions.append(
+        makeLink('btn-wa', `https://wa.me/91${digits}`, 'WhatsApp', true),
+        makeLink('btn-call', `tel:+91${digits}`, '📞 Call', false)
+      );
 
-      const whatsapp = document.createElement('a');
-      whatsapp.className = 'btn btn-wa';
-      whatsapp.href = `https://wa.me/91${cleanNumber}`;
-      whatsapp.target = '_blank';
-      whatsapp.rel = 'noopener noreferrer';
-      whatsapp.textContent = 'WhatsApp';
+      const box = document.createElement('div');
+      box.className = 'revealed-box';
+      box.append(phoneDisplay);
 
-      const call = document.createElement('a');
-      call.className = 'btn btn-call';
-      call.href = `tel:+91${cleanNumber}`;
-      call.textContent = '📞 Call';
+      if (parts.length > 1) {
+        const alt = document.createElement('span');
+        alt.className = 'extra-contact';
+        alt.textContent = `Alt: ${parts.slice(1).join(' / ')}`;
+        box.append(alt);
+      }
 
-      actions.append(whatsapp, call);
-      const revealedBox = document.createElement('div');
-      revealedBox.className = 'revealed-box';
-      revealedBox.append(phoneDisplay, actions);
-      contactArea.replaceChildren(revealedBox);
+      box.append(actions);
+      contactArea.replaceChildren(box);
+    }
+
+    /* ---------- State changes ---------- */
+
+    function setCompany(company) {
+      state.company = company;
+      el.company.value = company;
+      renderTopCompanies();
+      renderCards();
     }
 
     function resetFilters() {
       state.batch = 'All';
-      state.company = 'All';
-      elements.search.value = '';
-      setupFilters();
-      renderTopCompanies();
-      renderCards();
+      el.search.value = '';
+      renderBatchPills();
+      setCompany('All');
     }
 
     async function loadAlumni() {
       try {
         const response = await fetch('alumni.json');
-        if (!response.ok) {
-          throw new Error(`Request failed (${response.status})`);
-        }
+        if (!response.ok) throw new Error(`Request failed (${response.status})`);
 
         const data = await response.json();
-        if (!Array.isArray(data)) {
-          throw new TypeError('alumni.json must contain an array of alumni records.');
-        }
+        if (!Array.isArray(data)) throw new TypeError('alumni.json must contain an array of records.');
 
         state.alumni = data;
-        setupFilters();
+        renderBatchPills();
+        populateCompanySelect();
         renderTopCompanies();
         renderCards();
       } catch (error) {
         console.error('Unable to load alumni directory:', error);
-        elements.stats.textContent = 'Unable to load alumni';
-        elements.directory.innerHTML = `
-          <div class="empty-state" role="alert">
-            Could not load the directory. Please check that
-            <code>alumni.json</code> is available and contains valid JSON.
-          </div>
-        `;
+        el.stats.textContent = 'Unable to load alumni';
+        el.directory.innerHTML = `
+          <p class="empty-state">
+            Could not load the directory. Check that <code>alumni.json</code> is in the same folder
+            and contains valid JSON. If you opened this file directly, serve it over HTTP instead
+            (for example, <code>python -m http.server</code>).
+          </p>`;
       }
     }
 
-    elements.search.addEventListener('input', renderCards);
+    /* ---------- Events ---------- */
 
-    elements.company.addEventListener('change', event => {
-      state.company = event.target.value;
-      renderTopCompanies();
+    el.search.addEventListener('input', debounce(renderCards));
+
+    el.company.addEventListener('change', e => setCompany(e.target.value));
+
+    el.sort.addEventListener('change', e => {
+      state.sort = e.target.value;
       renderCards();
     });
 
-    elements.sort.addEventListener('change', event => {
-      state.sort = event.target.value;
-      renderCards();
-    });
-
-    elements.batches.addEventListener('click', event => {
-      const button = event.target.closest('[data-batch]');
+    el.batches.addEventListener('click', e => {
+      const button = e.target.closest('[data-batch]');
       if (!button) return;
       state.batch = button.dataset.batch;
-      setupFilters();
+      renderBatchPills();
       renderCards();
     });
 
-    elements.topCompanies.addEventListener('click', event => {
-      const button = event.target.closest('[data-company]');
+    el.topCompanies.addEventListener('click', e => {
+      const button = e.target.closest('[data-company]');
       if (!button) return;
       const company = button.dataset.company;
-      state.company = state.company === company ? 'All' : company;
-      elements.company.value = state.company;
-      renderTopCompanies();
-      renderCards();
+      setCompany(state.company === company ? 'All' : company);
     });
 
-    elements.directory.addEventListener('click', event => {
-      const button = event.target.closest('[data-phone]');
+    el.directory.addEventListener('click', e => {
+      const button = e.target.closest('[data-phone]');
       if (button) revealContact(button);
     });
 
-    elements.reset.addEventListener('click', resetFilters);
+    el.reset.addEventListener('click', resetFilters);
 
     loadAlumni();
   </script>
