@@ -2,17 +2,31 @@ name: Daily Birthday Emails & Keep-Alive
 
 on:
   schedule:
-    # Runs every day at 03:00 UTC (8:30 AM IST)
+    # 03:00 UTC every day = 8:30 AM IST
     - cron: '0 3 * * *'
-  # Adds a manual "Run workflow" button in GitHub Actions for testing
+  # Manual "Run workflow" button. Tick "dry run" to list recipients without sending anything.
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run (log who would get an email, send nothing)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# Never let two runs overlap (avoids duplicate emails).
+concurrency:
+  group: birthday-emails
+  cancel-in-progress: false
 
 jobs:
   send-birthday-wishes:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Install Nodemailer
-        run: npm install nodemailer
+        run: npm install --no-save --no-audit --no-fund nodemailer@6.9.16
 
       - name: Check birthdays and send emails
         uses: actions/github-script@v7
@@ -21,97 +35,136 @@ jobs:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          # Repository variable (Settings → Secrets and variables → Actions → Variables).
+          # If unset, the "Visit the Alumni Directory" button is left out of the email.
+          DIRECTORY_URL: ${{ vars.DIRECTORY_URL }}
+          DRY_RUN: ${{ inputs.dry_run }}
         with:
           script: |
             const nodemailer = require('nodemailer');
+            const env = process.env;
+            const dryRun = env.DRY_RUN === 'true';
 
-            // Calculate today's Month & Day in IST (UTC +5:30)
-            const istNow = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
-            const month = istNow.getUTCMonth() + 1;
-            const day = istNow.getUTCDate();
+            // ---------- Today's date in IST ----------
+            const [year, month, day] = new Intl.DateTimeFormat('en-CA', {
+              timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit'
+            }).format(new Date()).split('-').map(Number);
 
-            // Query Supabase for all alumni with a birthday saved
-            const res = await fetch(
-              `${process.env.SUPABASE_URL}/rest/v1/alumni?select=name,email,birthday&birthday=not.is.null`,
-              {
-                headers: {
-                  apikey: process.env.SUPABASE_SERVICE_KEY
-                }
-              }
-            );
+            const isLeapYear = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 
+            // 29 Feb birthdays are celebrated on 28 Feb in non-leap years.
+            const isBirthdayToday = (iso) => {
+              const match = /^\d{4}-(\d{2})-(\d{2})/.exec(String(iso || ''));
+              if (!match) return false;
+              const m = Number(match[1]);
+              const d = Number(match[2]);
+              if (m === month && d === day) return true;
+              return m === 2 && d === 29 && month === 2 && day === 28 && !isLeapYear;
+            };
+
+            // ---------- Fetch alumni from Supabase ----------
+            // Hitting the database every day also keeps the free-tier project from pausing.
+            const key = env.SUPABASE_SERVICE_KEY;
+            const headers = { apikey: key };
+            if (key.startsWith('eyJ')) headers.Authorization = `Bearer ${key}`; // legacy JWT-style keys
+
+            const query = 'select=name,email,birthday&birthday=not.is.null&email=not.is.null';
+            const res = await fetch(`${env.SUPABASE_URL}/rest/v1/alumni?${query}`, { headers });
             if (!res.ok) {
               throw new Error(`Supabase fetch failed: ${res.status} ${await res.text()}`);
             }
 
             const alumni = await res.json();
+            const recipients = alumni.filter(p => p.email && isBirthdayToday(p.birthday));
 
-            const todaysBirthdays = alumni.filter(person => {
-              if (!person.birthday || !person.email) return false;
-              const [, m, d] = person.birthday.split('-').map(Number);
-              return m === month && d === day;
-            });
-
-            if (todaysBirthdays.length === 0) {
+            if (recipients.length === 0) {
               console.log(`Checked ${alumni.length} records. No birthdays today (${day}/${month}).`);
               return;
             }
 
+            if (dryRun) {
+              console.log(`DRY RUN: would email ${recipients.length} alum(s):`);
+              recipients.forEach(p => console.log(` - ${p.name} <${p.email}>`));
+              return;
+            }
+
+            // ---------- Email helpers ----------
+            const escapeHTML = (value) => String(value ?? '').replace(/[&<>"']/g, ch => ({
+              '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            })[ch]);
+
+            const directoryURL = /^https?:\/\//i.test(env.DIRECTORY_URL || '') ? env.DIRECTORY_URL.trim() : '';
+
+            const buildHTML = (name) => `
+              <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; background-color: #f8fafc; padding: 32px 16px;">
+                <div style="max-width: 520px; margin: 0 auto; background: #ffffff; border-radius: 14px; overflow: hidden; border: 1px solid #e2e8f0;">
+
+                  <div style="background-color: #7f1d1d; background: linear-gradient(135deg, #7f1d1d 0%, #991b1b 100%); padding: 28px 24px; text-align: center; color: #ffffff;">
+                    <p style="margin: 0 0 6px; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; color: #fecaca; font-weight: 700;">
+                      Department of Humanities &amp; Social Sciences • IIT Delhi
+                    </p>
+                    <h1 style="margin: 0; font-size: 26px; font-weight: 700;">Happy Birthday, ${escapeHTML(name)}! 🎂</h1>
+                  </div>
+
+                  <div style="padding: 28px 24px; color: #334155; font-size: 15px; line-height: 1.6;">
+                    <p style="margin-top: 0;">Dear <strong>${escapeHTML(name)}</strong>,</p>
+                    <p>
+                      Warmest birthday wishes from your batchmates, faculty, and the entire
+                      <strong>IIT Delhi Economics Alumni Network</strong>!
+                    </p>
+                    <p>
+                      We hope your day is filled with joy, good health, and celebration, and we wish you
+                      continued success in the year ahead.
+                    </p>
+                    ${directoryURL ? `
+                    <div style="text-align: center; margin: 28px 0 12px;">
+                      <a href="${escapeHTML(directoryURL)}"
+                         style="display: inline-block; background-color: #7f1d1d; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; padding: 12px 24px; border-radius: 8px;">
+                        Visit the Alumni Directory →
+                      </a>
+                    </div>` : ''}
+                  </div>
+
+                  <div style="background-color: #f1f5f9; padding: 16px 24px; text-align: center; font-size: 12px; color: #64748b; border-top: 1px solid #e2e8f0;">
+                    Warm regards,<br>
+                    <strong style="color: #334155;">M.Sc. Economics Alumni Network, IIT Delhi</strong>
+                  </div>
+                </div>
+              </div>`;
+
+            const buildText = (name) =>
+              `Dear ${name},\n\n` +
+              `Warmest birthday wishes from your batchmates, faculty, and the entire IIT Delhi Economics Alumni Network!\n\n` +
+              `We hope your day is filled with joy, good health, and celebration, and we wish you continued success in the year ahead.\n\n` +
+              (directoryURL ? `Visit the Alumni Directory: ${directoryURL}\n\n` : '') +
+              `Warm regards,\nM.Sc. Economics Alumni Network, IIT Delhi`;
+
+            // ---------- Send ----------
             const transporter = nodemailer.createTransport({
               service: 'gmail',
-              auth: {
-                user: process.env.GMAIL_USER,
-                pass: process.env.GMAIL_APP_PASSWORD
-              }
+              auth: { user: env.GMAIL_USER, pass: env.GMAIL_APP_PASSWORD }
             });
+            await transporter.verify(); // fail early with a clear error if the Gmail login is wrong
 
-                        for (const person of todaysBirthdays) {
-              await transporter.sendMail({
-                from: `"IITD Economics Alumni" <${process.env.GMAIL_USER}>`,
-                to: person.email,
-                subject: `Happy Birthday, ${person.name}! 🎂 | Economics, IIT Delhi`,
-                html: `
-                  <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; background-color: #f8fafc; padding: 32px 16px;">
-                    <div style="max-width: 520px; margin: 0 auto; background: #ffffff; border-radius: 14px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 4px 12px rgba(0,0,0,0.05);">
-                      
-                      <!-- Maroon Header -->
-                      <div style="background: linear-gradient(135deg, #7f1d1d 0%, #991b1b 100%); padding: 28px 24px; text-align: center; color: #ffffff;">
-                        <p style="margin: 0 0 6px; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; color: #fecaca; font-weight: 700;">
-                          Department of Humanities &amp; Social Sciences • IIT Delhi
-                        </p>
-                        <h1 style="margin: 0; font-size: 26px; font-weight: 700;">
-                          Happy Birthday, ${person.name}! 🎂
-                        </h1>
-                      </div>
+            const failures = [];
+            for (const person of recipients) {
+              const name = String(person.name || '').replace(/\s+/g, ' ').trim() || 'Alumnus';
+              try {
+                await transporter.sendMail({
+                  from: `"IITD Economics Alumni" <${env.GMAIL_USER}>`,
+                  to: person.email,
+                  subject: `Happy Birthday, ${name}! 🎂 | Economics, IIT Delhi`,
+                  text: buildText(name),
+                  html: buildHTML(name)
+                });
+                console.log(`Sent birthday email to ${name} (${person.email})`);
+              } catch (error) {
+                failures.push(person.email);
+                core.warning(`Could not email ${person.email}: ${error.message}`);
+              }
+            }
 
-                      <!-- Body -->
-                      <div style="padding: 28px 24px; color: #334155; font-size: 15px; line-height: 1.6;">
-                        <p style="margin-top: 0;">Dear <strong>${person.name}</strong>,</p>
-                        <p>
-                          Warmest birthday wishes from your batchmates, faculty, and the entire <strong>IIT Delhi Economics Alumni Network</strong>! 
-                        </p>
-                        <p>
-                          We hope your day is filled with joy, good health, and celebration, and we wish you continued success in the year ahead.
-                        </p>
-
-                        <!-- CTA Button -->
-                        <div style="text-align: center; margin: 28px 0 12px;">
-                          <a href="https://github.io" 
-                             style="display: inline-block; background-color: #7f1d1d; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; padding: 12px 24px; border-radius: 8px;">
-                            Visit the Alumni Directory →
-                          </a>
-                        </div>
-                      </div>
-
-                      <!-- Footer -->
-                      <div style="background-color: #f1f5f9; padding: 16px 24px; text-align: center; font-size: 12px; color: #64748b; border-top: 1px solid #e2e8f0;">
-                        Warm regards,<br>
-                        <strong style="color: #334155;">M.Sc. Economics Alumni Network, IIT Delhi</strong>
-                      </div>
-
-                    </div>
-                  </div>
-                `
-              });
-              console.log(`Sent birthday email to ${person.name} (${person.email})`);
+            console.log(`Done: ${recipients.length - failures.length} sent, ${failures.length} failed.`);
+            if (failures.length) {
+              core.setFailed(`${failures.length} birthday email(s) failed to send.`);
             }
