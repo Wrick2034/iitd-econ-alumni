@@ -918,6 +918,17 @@
         knownUserId = session?.user?.id ?? null;
 
         if (isAuthenticated()) {
+          // Verify with Supabase Auth server that user hasn't been revoked/deleted
+          const { data: userCheck, error: userErr } = await db.auth.getUser();
+          if (userErr || !userCheck?.user) {
+            await db.auth.signOut({ scope: 'local' });
+            knownUserId = null;
+            state.session = null;
+            state.myProfile = null;
+            renderAuthBar();
+            return loadDirectory();
+          }
+
           const { data: fullData, error: fullErr } = await db
             .from('alumni')
             .select(PRIVATE_COLUMNS)
@@ -925,7 +936,7 @@
 
           // If access was revoked while JWT was still cached, force immediate local sign-out
           if (fullErr || !fullData || fullData.length === 0) {
-            await db.auth.signOut();
+            await db.auth.signOut({ scope: 'local' });
             knownUserId = null;
             state.session = null;
             state.myProfile = null;
