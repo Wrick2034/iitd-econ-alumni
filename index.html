@@ -528,6 +528,23 @@
         </div>
       </div>
 
+      <!-- Visitor Duration Fields (shown only when 'Visitor' is chosen) -->
+      <div id="visitorRegFields" hidden>
+        <div class="form-group">
+          <label for="regVisitDuration">Access Duration</label>
+          <select id="regVisitDuration">
+            <option value="1">1 Day</option>
+            <option value="3">3 Days</option>
+            <option value="7" selected>7 Days (Standard Visit)</option>
+            <option value="custom">Custom End Date (Exchange / Semester Visit)</option>
+          </select>
+        </div>
+        <div class="form-group" id="customExpiryGroup" hidden>
+          <label for="regCustomExpiry">Access Valid Until *</label>
+          <input type="date" id="regCustomExpiry">
+        </div>
+      </div>
+
       <div id="registerStatus" class="modal-status" role="alert"></div>
       <div class="modal-actions">
         <button type="button" class="btn-auth secondary" id="cancelRegisterBtn">Cancel</button>
@@ -588,7 +605,8 @@
       'activeVisitorsList', 'manualAuthForm', 'manualEmailsInput', 'adminAuthStatus',
       'submitManualAuthBtn', 'registerModal', 'registerForm', 'closeRegisterBtn',
       'cancelRegisterBtn', 'regRoleType', 'regName', 'regEmail', 'studentRegFields', 'regBatch',
-      'regCompany', 'regRole', 'regNumber', 'regLinkedin', 'regBirthday', 'registerStatus',
+      'regCompany', 'regRole', 'regNumber', 'regLinkedin', 'regBirthday', 'visitorRegFields',
+      'regVisitDuration', 'customExpiryGroup', 'regCustomExpiry', 'registerStatus',
       'submitRegisterBtn'
     ].map(id => [id, document.getElementById(id)]));
 
@@ -898,24 +916,43 @@
         const { data: { session } } = await db.auth.getSession();
         state.session = session;
         knownUserId = session?.user?.id ?? null;
-        const email = clean(session?.user?.email).toLowerCase();
 
-        // Signed-in users read 'alumni' (includes phone numbers); everyone else reads 'public_alumni'.
-        const listQuery = db.from(session ? 'alumni' : 'public_alumni')
-          .select(session ? PRIVATE_COLUMNS : DIRECTORY_COLUMNS)
-          .order('id', { ascending: true });
+        if (isAuthenticated()) {
+          const { data: fullData, error: fullErr } = await db
+            .from('alumni')
+            .select(PRIVATE_COLUMNS)
+            .order('id', { ascending: true });
 
-        // Fetch only the signed-in person's own row, so other alumni's emails never reach the browser.
-        const meQuery = email
-          ? db.from('alumni').select(PRIVATE_COLUMNS).ilike('email', email.replace(/[\\%_]/g, '\\$&')).maybeSingle()
-          : Promise.resolve({ data: null, error: null });
+          // If access was revoked while JWT was still cached, force immediate local sign-out
+          if (fullErr || !fullData || fullData.length === 0) {
+            await db.auth.signOut();
+            knownUserId = null;
+            state.session = null;
+            state.myProfile = null;
+            renderAuthBar();
+            return loadDirectory(); // Reloads as a public (logged-out) visitor
+          }
 
-        const [list, me] = await Promise.all([listQuery, meQuery]);
-        if (list.error) throw list.error;
-        if (me.error) console.warn('Could not match your profile:', me.error);
+          const email = clean(session?.user?.email).toLowerCase();
+          const meQuery = email
+            ? db.from('alumni').select(PRIVATE_COLUMNS).ilike('email', email.replace(/[\\%_]/g, '\\$&')).maybeSingle()
+            : Promise.resolve({ data: null, error: null });
 
-        state.alumni = (list.data || []).filter(p => !HIDDEN_DIRECTORY_EMAILS.has(clean(p.email).toLowerCase()));
-        state.myProfile = me.data || null;
+          const { data: meData, error: meErr } = await meQuery;
+          if (meErr) console.warn('Could not match your profile:', meErr);
+
+          state.alumni = fullData.filter(p => !HIDDEN_DIRECTORY_EMAILS.has(clean(p.email).toLowerCase()));
+          state.myProfile = meData || null;
+        } else {
+          const { data: publicData, error: publicErr } = await db
+            .from('public_alumni')
+            .select(DIRECTORY_COLUMNS)
+            .order('id', { ascending: true });
+
+          if (publicErr) throw publicErr;
+          state.alumni = publicData || [];
+          state.myProfile = null;
+        }
 
         renderAuthBar();
         renderBatchPills();
@@ -941,20 +978,27 @@
       el.loginEmailInput.focus();
     }
 
+    function syncRegisterFieldVisibility() {
+      const isStudent = el.regRoleType.value === 'student';
+      const isCustom = el.regVisitDuration.value === 'custom';
+      el.studentRegFields.hidden = !isStudent;
+      el.visitorRegFields.hidden = isStudent;
+      el.regBatch.required = isStudent;
+      el.customExpiryGroup.hidden = isStudent || !isCustom;
+      el.regCustomExpiry.required = !isStudent && isCustom;
+    }
+
     function openRegisterModal() {
       el.registerForm.reset();
-      el.studentRegFields.hidden = false;
-      el.regBatch.required = true;
+      el.regVisitDuration.value = '7';
+      syncRegisterFieldVisibility();
       setStatus(el.registerStatus);
       el.registerModal.showModal();
       el.regName.focus();
     }
 
-    el.regRoleType.addEventListener('change', () => {
-      const isStudent = el.regRoleType.value === 'student';
-      el.studentRegFields.hidden = !isStudent;
-      el.regBatch.required = isStudent;
-    });
+    el.regRoleType.addEventListener('change', syncRegisterFieldVisibility);
+    el.regVisitDuration.addEventListener('change', syncRegisterFieldVisibility);
 
     ['closeRegisterBtn', 'cancelRegisterBtn'].forEach(id => {
       document.getElementById(id).addEventListener('click', () => el.registerModal.close());
@@ -963,6 +1007,16 @@
     el.registerForm.addEventListener('submit', async event => {
       event.preventDefault();
       const isStudent = el.regRoleType.value === 'student';
+
+      let expiresAt = null;
+      if (!isStudent) {
+        if (el.regVisitDuration.value === 'custom' && el.regCustomExpiry.value) {
+          expiresAt = new Date(`${el.regCustomExpiry.value}T23:59:59+05:30`).toISOString();
+        } else {
+          const days = Number(el.regVisitDuration.value) || 7;
+          expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+        }
+      }
 
       el.submitRegisterBtn.disabled = true;
       setStatus(el.registerStatus, 'Submitting request...');
@@ -976,7 +1030,8 @@
         role: isStudent ? el.regRole.value.trim() : null,
         number: isStudent ? el.regNumber.value.trim() : null,
         linkedin: isStudent ? el.regLinkedin.value.trim() : null,
-        birthday: isStudent && el.regBirthday.value ? el.regBirthday.value : null
+        birthday: isStudent && el.regBirthday.value ? el.regBirthday.value : null,
+        expires_at: expiresAt
       });
 
       el.submitRegisterBtn.disabled = false;
@@ -1237,9 +1292,14 @@
       }
 
       el.pendingEmailsList.innerHTML = pendingEmailRows.map(row => {
-        const typeTag = row.request_type === 'student'
+        const isVisitorReq = row.request_type !== 'student';
+        const typeTag = !isVisitorReq
           ? `<span style="background:#dbeafe;color:#1e40af;padding:1px 6px;border-radius:4px;font-size:.72rem;font-weight:700;">Student (${escapeHTML(row.batch || '')})</span>`
           : `<span style="background:#fef3c7;color:#92400e;padding:1px 6px;border-radius:4px;font-size:.72rem;font-weight:700;">Visitor</span>`;
+        const expiryDateVal = row.expires_at ? escapeHTML(String(row.expires_at).slice(0, 10)) : '';
+        const expiryControl = isVisitorReq
+          ? `<input type="date" data-expiry-input="${escapeHTML(row.id)}" value="${expiryDateVal}" aria-label="Access expiry date for ${escapeHTML(row.name || row.email)}" style="padding:3px 6px;border:1px solid #cbd5e1;border-radius:6px;font-size:.75rem;">`
+          : '';
         return `
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 4px; border-bottom:1px solid #e2e8f0;">
             <div>
@@ -1247,7 +1307,8 @@
               <div style="font-size:.8rem; color:#475569;">${escapeHTML(row.email)}</div>
               ${row.company || row.role ? `<div style="font-size:.76rem; color:#64748b;">${escapeHTML([row.role, row.company].filter(Boolean).join(' @ '))}</div>` : ''}
             </div>
-            <div style="display:flex; gap:6px;">
+            <div style="display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:6px;">
+              ${expiryControl}
               <button type="button" class="btn-auth" data-approve-req="${escapeHTML(row.id)}" style="padding:4px 10px; font-size:.78rem;">Approve</button>
               <button type="button" class="btn-auth secondary" data-reject-req="${escapeHTML(row.id)}" style="padding:4px 8px; font-size:.78rem;">✕</button>
             </div>
@@ -1267,14 +1328,21 @@
         el.activeVisitorsList.innerHTML = '<span style="color:#64748b;">No active visitor accounts.</span>';
         return;
       }
-      el.activeVisitorsList.innerHTML = visitors.map(v => `
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:5px 4px; border-bottom:1px solid #e2e8f0;">
-          <span style="color:#0f172a; font-weight:500;">${escapeHTML(v.email)}</span>
-          <button type="button" class="btn-auth secondary" data-revoke-visitor="${escapeHTML(v.user_id)}" style="padding:3px 9px; font-size:.76rem; color:#b91c1c;">
-            Revoke
-          </button>
-        </div>
-      `).join('');
+      el.activeVisitorsList.innerHTML = visitors.map(v => {
+        const expiryText = v.expires_at
+          ? `Expires: ${new Date(v.expires_at).toLocaleDateString('en-IN')}`
+          : 'No expiry set';
+        return `
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:5px 4px; border-bottom:1px solid #e2e8f0;">
+            <div>
+              <div style="color:#0f172a; font-weight:500;">${escapeHTML(v.email)}</div>
+              <div style="color:#64748b; font-size:.75rem;">${escapeHTML(expiryText)}</div>
+            </div>
+            <button type="button" class="btn-auth secondary" data-revoke-visitor="${escapeHTML(v.user_id)}" style="padding:3px 9px; font-size:.76rem; color:#b91c1c;">
+              Revoke
+            </button>
+          </div>`;
+      }).join('');
     }
 
     el.activeVisitorsList.addEventListener('click', async event => {
@@ -1311,9 +1379,17 @@
     el.pendingEmailsList.addEventListener('click', async event => {
       const approveBtn = event.target.closest('[data-approve-req]');
       if (approveBtn) {
+        const reqId = Number(approveBtn.dataset.approveReq);
         approveBtn.disabled = true;
         setStatus(el.adminAuthStatus, 'Approving & authorizing OTP...');
-        const { error } = await db.rpc('approve_access_request', { req_id: Number(approveBtn.dataset.approveReq) });
+
+        const customVal = el.pendingEmailsList.querySelector(`[data-expiry-input="${CSS.escape(approveBtn.dataset.approveReq)}"]`)?.value;
+        const customExpiresAt = customVal ? new Date(`${customVal}T23:59:59+05:30`).toISOString() : null;
+
+        const { error } = await db.rpc('approve_access_request', {
+          req_id: reqId,
+          custom_expires_at: customExpiresAt
+        });
         if (error) {
           setStatus(el.adminAuthStatus, error.message, 'error');
           approveBtn.disabled = false;
