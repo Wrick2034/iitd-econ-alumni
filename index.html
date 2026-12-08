@@ -287,7 +287,7 @@
       <div class="form-group">
         <label for="otpCodeInput">6-digit code</label>
         <input type="text" id="otpCodeInput" inputmode="numeric" autocomplete="one-time-code"
-               required maxlength="6" placeholder="123456">
+               required maxlength="8" placeholder="123456">
       </div>
       <div id="otpStatus" class="modal-status" role="alert"></div>
       <div class="modal-actions">
@@ -574,16 +574,32 @@
 
     function getFilteredAlumni() {
       const term = el.searchInput.value.trim().toLocaleLowerCase();
+      const isFacultyFilter = state.batch.toLowerCase() === 'faculty';
       // Phone numbers are searchable only once signed in (they aren't loaded otherwise).
       const fields = isAuthenticated()
         ? ['name', 'batch', 'company', 'role', 'number']
         : ['name', 'batch', 'company', 'role'];
 
       return state.alumni
-        .filter(p =>
-          (state.batch === 'All' || clean(p.batch) === state.batch) &&
-          (state.company === 'All' || clean(p.company) === state.company) &&
-          (!term || fields.some(f => clean(p[f]).toLocaleLowerCase().includes(term))))
+        .filter(person => {
+          const batch = clean(person.batch);
+          const isFacultyMember = batch.toLowerCase() === 'faculty';
+
+          // Hide faculty members by default unless "Faculty" filter is explicitly chosen
+          if (isFacultyFilter) {
+            if (!isFacultyMember) return false;
+          } else {
+            if (isFacultyMember) return false;
+            if (state.batch !== 'All' && batch !== state.batch) return false;
+          }
+
+          if (state.company !== 'All' && clean(person.company) !== state.company) {
+            return false;
+          }
+
+          if (!term) return true;
+          return fields.some(f => clean(person[f]).toLocaleLowerCase().includes(term));
+        })
         .sort((a, b) => {
           const nameAsc = byText(clean(a.name), clean(b.name));
           switch (state.sort) {
@@ -648,13 +664,22 @@
 
     function renderCards() {
       const filtered = getFilteredAlumni();
+      const isFacultyFilter = state.batch.toLowerCase() === 'faculty';
       const hasFilters = state.batch !== 'All' || state.company !== 'All' || el.searchInput.value.trim() !== '';
 
+      const totalPool = state.alumni.filter(p =>
+        isFacultyFilter
+          ? clean(p.batch).toLowerCase() === 'faculty'
+          : clean(p.batch).toLowerCase() !== 'faculty'
+      ).length;
+
       el.resetBtn.hidden = !hasFilters;
-      el.stats.textContent = `Showing ${filtered.length} of ${state.alumni.length} alumni`;
+      el.stats.textContent = isFacultyFilter
+        ? `Showing ${filtered.length} of ${totalPool} faculty`
+        : `Showing ${filtered.length} of ${totalPool} alumni`;
       el.directory.innerHTML = filtered.length
         ? filtered.map(cardHTML).join('')
-        : '<p class="empty-state">No alumni match your filters. Try a different search or reset the filters.</p>';
+        : `<p class="empty-state">No ${isFacultyFilter ? 'faculty' : 'alumni'} match your filters. Try a different search or reset the filters.</p>`;
     }
 
     function revealContact(button) {
@@ -822,8 +847,8 @@
         ['souvikganguly125@gmail.com', 'msc.economics.iitd@gmail.com'].includes(userEmail);
 
       const isOwnProfile = Boolean(state.myProfile && person.id === state.myProfile.id);
-      const canManageHistory = isOwnProfile || Boolean(state.isAdmin);
-      addExpForm.hidden = !canManageHistory;
+      const canManageHistory = isOwnProfile || isFacultyOrAdmin;
+      el.addExperienceForm.hidden = !canManageHistory;
 
       el.pmAvatar.textContent = getInitials(person.name);
       el.pmName.textContent = person.name || 'Alumnus';
