@@ -1,8 +1,8 @@
 # IIT Delhi — Economics Alumni Directory Portal
 
-A lightweight, serverless alumni directory and career-tracking portal built for the **Economics Unit, IIT Delhi**. It provides a searchable public directory while keeping personal contact details private behind email OTP authentication, enables alumni and faculty to maintain career progression timelines, and automatically sends daily birthday wishes.
+A lightweight, serverless alumni directory and career-tracking portal built for the **Economics Unit, IIT Delhi**. It provides a searchable public directory while keeping personal contact details private behind 6-digit email OTP authentication, enables alumni to maintain their own career progression timelines, and automatically sends daily birthday wishes.
 
-**Live Portal:** `https://github.io`
+**Live Portal:** `https://wrick2034.github.io/iitd-econ-alumni/`
 
 ---
 
@@ -11,7 +11,7 @@ A lightweight, serverless alumni directory and career-tracking portal built for 
 | Component | Service / Location | What It Holds & Does |
 | :--- | :--- | :--- |
 | **Frontend Website** | **GitHub Pages** (`index.html`, `style.css`, assets) | Static single-page web app. No build step or backend server required. |
-| **Database & Auth** | **Supabase** (Project ID: `wejnllvjxqzykfqsboip`) | Stores alumni records, career progression history, Row-Level Security (RLS) rules, and OTP authentication. |
+| **Database & Auth** | **Supabase** (Project ID: `wejnllvjxqzykfqsboip`) | Stores alumni records, career progression history, Row-Level Security (RLS) rules, and 6-digit OTP authentication. |
 | **Email Delivery (SMTP)** | **Gmail (`msc.economics.iitd@gmail.com`)** | Sends 6-digit login OTPs via Supabase Custom SMTP and automated birthday wishes via GitHub Actions. |
 | **Daily Automation** | **GitHub Actions** (`.github/workflows/birthday-emails.yml`) | Runs daily at **8:30 AM IST** (`03:00 UTC`) to email alumni on their birthdays and keep the Supabase database active. |
 
@@ -23,14 +23,14 @@ Access via **Supabase Dashboard → Table Editor** or **SQL Editor**:
 
 * **`public.alumni` (Protected Master Table)**
   * **Columns:** `id`, `name`, `batch`, `company`, `role`, `number` (phone), `email`, `linkedin`, `birthday`, `user_id`, `created_at`, `updated_at`.
-  * **Access:** Readable only by authenticated (logged-in) alumni and faculty.
+  * **Access:** Readable only by authenticated (logged-in) users. Editable only by the matching alumnus (`user_id` / `email`) or designated admins (`is_admin`).
   * **Automation:** A database trigger (`on_alumni_email_sync`) automatically creates and confirms a Supabase Auth login account whenever a new email is inserted or updated in this table.
 * **`public.public_alumni` (Public View)**
   * **Columns:** `id`, `name`, `batch`, `company`, `role`, `linkedin`.
   * **Access:** Readable by the general public (`anon`). Excludes `number`, `email`, and `birthday` to protect alumni privacy.
 * **`public.career_history` (Career Progression Table)**
   * **Columns:** `id`, `alumni_id`, `previous_company`, `previous_role`, `new_company`, `new_role`, `changed_at` (start date), `ended_at` (optional end date).
-  * **Access:** Publicly readable (`anon` and `authenticated`) so visitors can view career trajectories; writable by the alumnus themselves or by any faculty/admin account.
+  * **Access:** Publicly readable (`anon` and `authenticated`) so visitors can view career trajectories; writable only by the alumnus themselves or designated admins (`is_admin`).
   * **Automation:** A trigger (`on_alumni_career_change`) automatically logs a new timeline entry whenever an alumnus updates their `company` or `role`.
 
 ---
@@ -41,13 +41,16 @@ Access via **Supabase Dashboard → Table Editor** or **SQL Editor**:
    * Can search and filter alumni by name, batch, or organization.
    * Can view LinkedIn links and the **Career Progression** modal.
    * **Cannot** view phone numbers, email addresses, or birth dates.
-2. **Registered Alumni**
+2. **Faculty Members (`@iitd.ac.in`)**
+   * Log in via **Alumni Login** using their official `@iitd.ac.in` email + 6-digit OTP.
+   * Have **read-only directory access** to view all alumni contact numbers, emails, and career progression timelines, without edit privileges on alumni profiles.
+3. **Registered Alumni**
    * Log in via **Alumni Login** using their registered email + 6-digit OTP.
    * Unlock phone numbers across the directory.
-   * Can edit their own profile details (`company`, `role`, `number`, `linkedin`, `birthday`) and add/edit/remove roles on their own **Career Progression** timeline.
-3. **Faculty & Department Admins (`@iitd.ac.in` & `msc.economics.iitd@gmail.com`)**
-   * Log in via the same **Alumni Login** OTP flow using their official `@iitd.ac.in` email (or `msc.economics.iitd@gmail.com`).
-   * Can view all protected contact details and add, edit, or remove career history entries on **any** alumnus's profile.
+   * Can edit their own profile details (`company`, `role`, `number`, `linkedin`, `birthday`) and add, edit, or remove roles on their own **Career Progression** timeline.
+4. **Admins (`msc.economics.iitd@gmail.com` & `souvikganguly125@gmail.com`)**
+   * Strictly limited to these two accounts (`is_admin = true`).
+   * Full administrative access via Supabase Dashboard and portal login to add new batches, manage records, and update career timelines when requested.
 
 ---
 
@@ -63,7 +66,7 @@ Access via **Supabase Dashboard → Table Editor** or **SQL Editor**:
 If the password on `msc.economics.iitd@gmail.com` changes or a new Google App Password is generated:
 1. Log into `msc.economics.iitd@gmail.com` → **Google Account → Security → 2-Step Verification → App passwords** and generate a 16-character App Password.
 2. Update the password in **two places**:
-   * **Supabase:** **Authentication → Emails → SMTP Settings** (Host: `https://gmail.com`, Port: `465`, Username: `msc.economics.iitd@gmail.com`).
+   * **Supabase:** **Authentication → Emails → SMTP Settings** (Host: `smtp.gmail.com`, Port: `465`, Username: `msc.economics.iitd@gmail.com`).
    * **GitHub:** **Repository → Settings → Secrets and variables → Actions → Secrets** (`GMAIL_USER` and `GMAIL_APP_PASSWORD`).
 
 ### C. Testing or Editing Birthday Emails
