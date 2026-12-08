@@ -13,6 +13,7 @@
 
     body { overflow-x: hidden; }
     .top-brand-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 16px; padding: 12px 16px; max-width: 100%; box-sizing: border-box; }
+    .brand-left { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     .dept-logo {max-height: 52px;width: auto;max-width: 100%;object-fit: contain; }
     .auth-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .user-badge { padding: 6px 12px; color: #7f1d1d; background: #fef2f2; border: 1px solid #fecaca; border-radius: 999px; font-size: .85rem; font-weight: 600; }
@@ -66,7 +67,7 @@
     .modal p { margin: 0 0 16px; color: #475569; font-size: .88rem; }
     .form-group { margin-bottom: 12px; }
     .form-group label { display: block; margin-bottom: 4px; color: #334155; font-size: .82rem; font-weight: 600; }
-    .form-group input, .form-group textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; font: inherit; font-size: .9rem; border: 1px solid #cbd5e1; border-radius: 8px; }
+    .form-group input, .form-group select, .form-group textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; font: inherit; font-size: .9rem; border: 1px solid #cbd5e1; border-radius: 8px; }
     .modal-status { min-height: 1.2em; margin-bottom: 10px; font-size: .82rem; }
     .modal-status.error { color: #b91c1c; }
     .modal-status.success { color: #15803d; }
@@ -215,6 +216,7 @@
     button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid #fca5a5; outline-offset: 2px; }
     @media (max-width: 640px) {
       .top-brand-bar { justify-content: center; text-align: center; }
+      .brand-left { justify-content: center; }
       .auth-bar { width: 100%; justify-content: center; }
       .toolbar { align-items: flex-start; gap: 12px; }
       .toolbar-right { width: 100%; }
@@ -224,8 +226,11 @@
 </head>
 <body>
   <div class="top-brand-bar">
-    <img src="econiitd_logo_0.png" class="dept-logo" onerror="this.hidden = true"
-         alt="Economics, IIT Delhi — Department of Humanities and Social Sciences">
+    <div class="brand-left">
+      <img src="econiitd_logo_0.png" class="dept-logo" onerror="this.hidden = true"
+           alt="Economics, IIT Delhi — Department of Humanities and Social Sciences">
+      <span id="visitorBadge" hidden style="background:#fef3c7; color:#92400e; border:1px solid #fde68a; padding:4px 10px; border-radius:999px; font-size:.78rem; font-weight:700;">👁️ Visitor Access</span>
+    </div>
     <div id="authBar" class="auth-bar"></div>
   </div>
 
@@ -456,6 +461,71 @@
     </div>
   </dialog>
 
+  <!-- Register / Request Access modal -->
+  <dialog id="registerModal" class="modal" style="width: min(94vw, 480px);">
+    <form id="registerForm">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <h3 style="margin:0;">Request Portal Access</h3>
+        <button type="button" class="btn-auth secondary" id="closeRegisterBtn" style="padding:4px 10px;">✕</button>
+      </div>
+      <p style="font-size:.86rem; color:#475569; margin-top:0;">
+        Submit your details for admin approval. Once approved, you can sign in using a 6-digit email OTP.
+      </p>
+
+      <div class="form-group">
+        <label for="regRoleType">I am registering as a...</label>
+        <select id="regRoleType" required>
+          <option value="student">Student / Alumnus (Listed in Directory)</option>
+          <option value="visitor">Visitor / Faculty / Staff (View-Only Access)</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="regName">Full Name *</label>
+        <input type="text" id="regName" required placeholder="e.g. Ananya Sharma">
+      </div>
+
+      <div class="form-group">
+        <label for="regEmail">Email Address *</label>
+        <input type="email" id="regEmail" required placeholder="you@iitd.ac.in or you@gmail.com">
+      </div>
+
+      <!-- Student / Alumnus Directory Fields (hidden automatically when 'Visitor' is chosen) -->
+      <div id="studentRegFields">
+        <div class="form-group">
+          <label for="regBatch">Batch (e.g. 2024-26) *</label>
+          <input type="text" id="regBatch" required placeholder="2024-26">
+        </div>
+        <div class="form-group">
+          <label for="regCompany">Current Organisation</label>
+          <input type="text" id="regCompany" placeholder="e.g. RBI, Barclays, IIT Delhi">
+        </div>
+        <div class="form-group">
+          <label for="regRole">Role / Designation</label>
+          <input type="text" id="regRole" placeholder="e.g. Analyst, M.Sc. Student">
+        </div>
+        <div class="form-group">
+          <label for="regNumber">Phone Number (visible only to logged-in members)</label>
+          <input type="tel" id="regNumber" placeholder="+91 98765 43210">
+        </div>
+        <div class="form-group">
+          <label for="regLinkedin">LinkedIn Profile URL</label>
+          <input type="url" id="regLinkedin" placeholder="https://linkedin.com">
+        </div>
+        <div class="form-group">
+          <label for="regBirthday">Birthday (optional — for birthday wishes)</label>
+          <input type="date" id="regBirthday">
+        </div>
+      </div>
+
+      <div id="registerStatus" class="modal-status" role="alert"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn-auth secondary" id="cancelRegisterBtn">Cancel</button>
+        <button type="submit" class="btn-auth" id="submitRegisterBtn">Submit Request</button>
+      </div>
+    </form>
+  </dialog>
+
   <script>
     'use strict';
 
@@ -493,19 +563,22 @@
     let pendingEmailRows = [];
 
     const el = Object.fromEntries([
-      'authBar', 'searchInput', 'companyFilter', 'batchFilters', 'topCompanies', 'sortOrder',
-      'resetBtn', 'stats', 'directory', 'loginModal', 'emailStepForm', 'loginEmailInput',
-      'emailStatus', 'sendOtpBtn', 'closeLoginBtn1', 'otpStepForm', 'otpPromptText',
-      'otpCodeInput', 'otpStatus', 'backToEmailBtn', 'verifyOtpBtn', 'editModal', 'editForm',
-      'editTitle', 'editSubtitle', 'editCompany', 'editRole', 'editNumber', 'editLinkedin',
-      'editStatus', 'saveEditBtn', 'closeEditBtn', 'editBirthday',
+      'authBar', 'visitorBadge', 'searchInput', 'companyFilter', 'batchFilters', 'topCompanies',
+      'sortOrder', 'resetBtn', 'stats', 'directory', 'loginModal', 'emailStepForm',
+      'loginEmailInput', 'emailStatus', 'sendOtpBtn', 'closeLoginBtn1', 'otpStepForm',
+      'otpPromptText', 'otpCodeInput', 'otpStatus', 'backToEmailBtn', 'verifyOtpBtn', 'editModal',
+      'editForm', 'editTitle', 'editSubtitle', 'editCompany', 'editRole', 'editNumber',
+      'editLinkedin', 'editStatus', 'saveEditBtn', 'closeEditBtn', 'editBirthday',
       'addModal', 'addForm', 'addName', 'addBatch', 'addCompany', 'addRole', 'addEmail',
       'addNumber', 'addLinkedin', 'addBirthday', 'addStatus', 'saveAddBtn', 'closeAddBtn',
       'profileModal', 'pmAvatar', 'pmName', 'pmBatch', 'pmMeta', 'pmTimeline', 'closeProfileBtn',
       'addExperienceForm', 'expFormTitle', 'pastRoleInput', 'pastCompanyInput', 'pastDateInput',
       'pastEndDateInput', 'pastExpStatus', 'cancelEditExpBtn', 'savePastExpBtn',
       'adminAuthModal', 'closeAdminAuthBtn', 'authorizeAllPendingBtn', 'pendingEmailsList',
-      'manualAuthForm', 'manualEmailsInput', 'adminAuthStatus', 'submitManualAuthBtn'
+      'manualAuthForm', 'manualEmailsInput', 'adminAuthStatus', 'submitManualAuthBtn',
+      'registerModal', 'registerForm', 'closeRegisterBtn', 'cancelRegisterBtn', 'regRoleType',
+      'regName', 'regEmail', 'studentRegFields', 'regBatch', 'regCompany', 'regRole',
+      'regNumber', 'regLinkedin', 'regBirthday', 'registerStatus', 'submitRegisterBtn'
     ].map(id => [id, document.getElementById(id)]));
 
     const LINKEDIN_ICON = `
@@ -561,13 +634,23 @@
     /* ---------- Header / auth bar ---------- */
 
     function renderAuthBar() {
+      const isVisitor = isAuthenticated() && !state.myProfile && !isAdmin();
+      if (el.visitorBadge) el.visitorBadge.hidden = !isVisitor;
+
       if (!isAuthenticated()) {
-        el.authBar.innerHTML = '<button type="button" class="btn-auth" data-auth="login">Alumni login</button>';
+        el.authBar.innerHTML = `
+          <button type="button" class="btn-auth" data-auth="login">Alumni login</button>
+          <button type="button" class="btn-auth secondary" id="openRegisterBtn">Register</button>`;
+        document.getElementById('openRegisterBtn')?.addEventListener('click', openRegisterModal);
         return;
       }
-      const label = state.myProfile?.name || state.session.user?.email || 'Alumni';
+
+      const label = isVisitor
+        ? `👁️ Visitor • ${state.session.user?.email || 'Guest'}`
+        : (state.myProfile?.name || state.session.user?.email || 'Alumni');
+
       el.authBar.innerHTML = `
-        <span class="user-badge">✓ ${escapeHTML(label)}</span>
+        <span class="user-badge">${isVisitor ? '' : '✓ '}${escapeHTML(label)}</span>
         ${isAdmin() ? '<button type="button" class="btn-auth" data-auth="add">+ Add Alumnus</button>' : ''}
         <button type="button" class="btn-auth secondary" id="openAdminAuthBtn" hidden>🔑 Manage Access</button>
         ${state.myProfile ? '<button type="button" class="btn-auth secondary" data-auth="edit">Edit my profile</button>' : ''}
@@ -846,6 +929,59 @@
       el.loginEmailInput.focus();
     }
 
+    function openRegisterModal() {
+      el.registerForm.reset();
+      el.studentRegFields.hidden = false;
+      el.regBatch.required = true;
+      setStatus(el.registerStatus);
+      el.registerModal.showModal();
+      el.regName.focus();
+    }
+
+    el.regRoleType.addEventListener('change', () => {
+      const isStudent = el.regRoleType.value === 'student';
+      el.studentRegFields.hidden = !isStudent;
+      el.regBatch.required = isStudent;
+    });
+
+    ['closeRegisterBtn', 'cancelRegisterBtn'].forEach(id => {
+      document.getElementById(id).addEventListener('click', () => el.registerModal.close());
+    });
+
+    el.registerForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      const isStudent = el.regRoleType.value === 'student';
+
+      el.submitRegisterBtn.disabled = true;
+      setStatus(el.registerStatus, 'Submitting request...');
+
+      const { error } = await db.from('access_requests').insert({
+        request_type: el.regRoleType.value,
+        name: el.regName.value.trim(),
+        email: el.regEmail.value.trim().toLowerCase(),
+        batch: isStudent ? el.regBatch.value.trim() : null,
+        company: isStudent ? el.regCompany.value.trim() : null,
+        role: isStudent ? el.regRole.value.trim() : null,
+        number: isStudent ? el.regNumber.value.trim() : null,
+        linkedin: isStudent ? el.regLinkedin.value.trim() : null,
+        birthday: isStudent && el.regBirthday.value ? el.regBirthday.value : null
+      });
+
+      el.submitRegisterBtn.disabled = false;
+      if (error) {
+        return setStatus(
+          el.registerStatus,
+          error.code === '23505'
+            ? 'A pending request for this email already exists.'
+            : error.message,
+          'error'
+        );
+      }
+
+      setStatus(el.registerStatus, '✓ Request submitted! An admin will review and authorize your email shortly.', 'success');
+      setTimeout(() => el.registerModal.close(), 1800);
+    });
+
     function openEditModal(targetProfile = state.myProfile) {
       if (!targetProfile) return;
       const isOwn = state.myProfile && String(targetProfile.id) === String(state.myProfile.id);
@@ -1068,10 +1204,15 @@
     /* ---------- Admin email authorization modal ---------- */
 
     async function refreshPendingEmails() {
-      el.pendingEmailsList.innerHTML = '<span style="color:#64748b;">Checking pending emails...</span>';
+      el.pendingEmailsList.innerHTML = '<span style="color:#64748b;">Checking registration requests...</span>';
       el.authorizeAllPendingBtn.hidden = true;
 
-      const { data, error } = await db.rpc('get_unauthorized_alumni');
+      const { data, error } = await db
+        .from('access_requests')
+        .select('*')
+        .eq('status', 'pending')
+        .order('created_at', { ascending: true });
+
       if (error) {
         el.pendingEmailsList.innerHTML = `<span style="color:#b91c1c;">${escapeHTML(error.message)}</span>`;
         return;
@@ -1079,22 +1220,27 @@
 
       pendingEmailRows = data || [];
       if (!pendingEmailRows.length) {
-        el.pendingEmailsList.innerHTML = '<span style="color:#15803d;">✓ All emails in the directory are authorized!</span>';
+        el.pendingEmailsList.innerHTML = '<span style="color:#15803d;">✓ No pending registration requests!</span>';
         return;
       }
 
-      el.authorizeAllPendingBtn.hidden = false;
-      el.authorizeAllPendingBtn.textContent = `Authorize All (${pendingEmailRows.length})`;
-
-      el.pendingEmailsList.innerHTML = pendingEmailRows.map(row => `
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 4px; border-bottom:1px solid #e2e8f0;">
-          <div>
-            <div style="font-weight:600; color:#0f172a;">${escapeHTML(row.name || 'Unnamed')} <span style="font-weight:400; color:#64748b;">(${escapeHTML(row.batch || '—')})</span></div>
-            <div style="font-size:.8rem; color:#475569;">${escapeHTML(row.email)}</div>
-          </div>
-          <button type="button" class="btn-auth" data-auth-single="${escapeHTML(row.email)}" style="padding:4px 10px; font-size:.78rem;">Authorize</button>
-        </div>
-      `).join('');
+      el.pendingEmailsList.innerHTML = pendingEmailRows.map(row => {
+        const typeTag = row.request_type === 'student'
+          ? `<span style="background:#dbeafe;color:#1e40af;padding:1px 6px;border-radius:4px;font-size:.72rem;font-weight:700;">Student (${escapeHTML(row.batch || '')})</span>`
+          : `<span style="background:#fef3c7;color:#92400e;padding:1px 6px;border-radius:4px;font-size:.72rem;font-weight:700;">Visitor</span>`;
+        return `
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 4px; border-bottom:1px solid #e2e8f0;">
+            <div>
+              <div style="font-weight:600; color:#0f172a;">${escapeHTML(row.name)} ${typeTag}</div>
+              <div style="font-size:.8rem; color:#475569;">${escapeHTML(row.email)}</div>
+              ${row.company || row.role ? `<div style="font-size:.76rem; color:#64748b;">${escapeHTML([row.role, row.company].filter(Boolean).join(' @ '))}</div>` : ''}
+            </div>
+            <div style="display:flex; gap:6px;">
+              <button type="button" class="btn-auth" data-approve-req="${escapeHTML(row.id)}" style="padding:4px 10px; font-size:.78rem;">Approve</button>
+              <button type="button" class="btn-auth secondary" data-reject-req="${escapeHTML(row.id)}" style="padding:4px 8px; font-size:.78rem;">✕</button>
+            </div>
+          </div>`;
+      }).join('');
     }
 
     async function runAuthorization(emails) {
@@ -1114,10 +1260,36 @@
     el.closeAdminAuthBtn.addEventListener('click', () => el.adminAuthModal.close());
 
     el.pendingEmailsList.addEventListener('click', async event => {
-      const btn = event.target.closest('[data-auth-single]');
-      if (!btn) return;
-      btn.disabled = true;
-      await runAuthorization([btn.dataset.authSingle]);
+      const approveBtn = event.target.closest('[data-approve-req]');
+      if (approveBtn) {
+        approveBtn.disabled = true;
+        setStatus(el.adminAuthStatus, 'Approving & authorizing OTP...');
+        const { error } = await db.rpc('approve_access_request', { req_id: Number(approveBtn.dataset.approveReq) });
+        if (error) {
+          setStatus(el.adminAuthStatus, error.message, 'error');
+          approveBtn.disabled = false;
+          return;
+        }
+        setStatus(el.adminAuthStatus, '✓ Approved & authorized for OTP login!', 'success');
+        await refreshPendingEmails();
+        await loadDirectory();
+        return;
+      }
+
+      const rejectBtn = event.target.closest('[data-reject-req]');
+      if (rejectBtn) {
+        rejectBtn.disabled = true;
+        const { error } = await db
+          .from('access_requests')
+          .update({ status: 'rejected' })
+          .eq('id', Number(rejectBtn.dataset.rejectReq));
+        if (error) {
+          setStatus(el.adminAuthStatus, error.message, 'error');
+          rejectBtn.disabled = false;
+          return;
+        }
+        await refreshPendingEmails();
+      }
     });
 
     el.authorizeAllPendingBtn.addEventListener('click', async () => {
@@ -1152,7 +1324,7 @@
     }
 
     // Clicking the dimmed backdrop closes a dialog.
-    [el.loginModal, el.editModal, el.addModal, el.profileModal, el.adminAuthModal].forEach(dialog =>
+    [el.loginModal, el.editModal, el.addModal, el.profileModal, el.adminAuthModal, el.registerModal].forEach(dialog =>
       dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); }));
     el.closeProfileBtn.addEventListener('click', () => el.profileModal.close());
 
