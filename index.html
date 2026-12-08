@@ -822,8 +822,8 @@
         ['souvikganguly125@gmail.com', 'msc.economics.iitd@gmail.com'].includes(userEmail);
 
       const isOwnProfile = Boolean(state.myProfile && person.id === state.myProfile.id);
-      const canManageHistory = isOwnProfile || isFacultyOrAdmin;
-      el.addExperienceForm.hidden = !canManageHistory;
+      const canManageHistory = isOwnProfile || Boolean(state.isAdmin);
+      addExpForm.hidden = !canManageHistory;
 
       el.pmAvatar.textContent = getInitials(person.name);
       el.pmName.textContent = person.name || 'Alumnus';
