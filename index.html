@@ -66,7 +66,7 @@
     .modal p { margin: 0 0 16px; color: #475569; font-size: .88rem; }
     .form-group { margin-bottom: 12px; }
     .form-group label { display: block; margin-bottom: 4px; color: #334155; font-size: .82rem; font-weight: 600; }
-    .form-group input { width: 100%; box-sizing: border-box; padding: 8px 10px; font: inherit; font-size: .9rem; border: 1px solid #cbd5e1; border-radius: 8px; }
+    .form-group input, .form-group textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; font: inherit; font-size: .9rem; border: 1px solid #cbd5e1; border-radius: 8px; }
     .modal-status { min-height: 1.2em; margin-bottom: 10px; font-size: .82rem; }
     .modal-status.error { color: #b91c1c; }
     .modal-status.success { color: #15803d; }
@@ -212,7 +212,7 @@
       background: #fef2f2;
     }
 
-    button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #fca5a5; outline-offset: 2px; }
+    button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid #fca5a5; outline-offset: 2px; }
     @media (max-width: 640px) {
       .top-brand-bar { justify-content: center; text-align: center; }
       .auth-bar { width: 100%; justify-content: center; }
@@ -420,6 +420,42 @@
     </div>
   </dialog>
 
+  <!-- Admin email authorization modal -->
+  <dialog id="adminAuthModal" class="modal" style="width: min(94vw, 500px);">
+    <div>
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <h3 style="margin:0;">🔑 Email Login Authorization</h3>
+        <button type="button" class="btn-auth secondary" id="closeAdminAuthBtn" style="padding:4px 10px;">✕</button>
+      </div>
+      <p style="font-size:.88rem; color:#475569; margin-top:0;">
+        Approve pending emails from the directory or paste new faculty/alumni emails to grant 6-digit OTP login access.
+      </p>
+
+      <!-- Pending Directory Emails -->
+      <div style="margin:14px 0;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <strong style="font-size:.84rem; color:#1e293b;">Pending Emails in Directory</strong>
+          <button type="button" class="btn-auth" id="authorizeAllPendingBtn" hidden style="padding:4px 10px; font-size:.78rem;">Authorize All</button>
+        </div>
+        <div id="pendingEmailsList" style="max-height:180px; overflow-y:auto; border:1px solid #e2e8f0; border-radius:8px; padding:8px; background:#f8fafc; font-size:.85rem;">
+          Loading...
+        </div>
+      </div>
+
+      <!-- Manual Email Entry -->
+      <form id="manualAuthForm" style="margin-top:14px; padding-top:14px; border-top:1px solid #e2e8f0;">
+        <div class="form-group">
+          <label for="manualEmailsInput">Add / Authorize New Emails (comma or new line separated)</label>
+          <textarea id="manualEmailsInput" rows="3" placeholder="prof@hss.iitd.ac.in, alum@gmail.com"></textarea>
+        </div>
+        <div id="adminAuthStatus" class="modal-status" role="alert"></div>
+        <div class="modal-actions">
+          <button type="submit" class="btn-auth" id="submitManualAuthBtn">Authorize Entered Emails</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
   <script>
     'use strict';
 
@@ -454,6 +490,7 @@
     let activeProfileId = null;
     let activeSteps = [];
     let editingHistoryStep = null; // null = adding new, object = editing existing
+    let pendingEmailRows = [];
 
     const el = Object.fromEntries([
       'authBar', 'searchInput', 'companyFilter', 'batchFilters', 'topCompanies', 'sortOrder',
@@ -466,7 +503,9 @@
       'addNumber', 'addLinkedin', 'addBirthday', 'addStatus', 'saveAddBtn', 'closeAddBtn',
       'profileModal', 'pmAvatar', 'pmName', 'pmBatch', 'pmMeta', 'pmTimeline', 'closeProfileBtn',
       'addExperienceForm', 'expFormTitle', 'pastRoleInput', 'pastCompanyInput', 'pastDateInput',
-      'pastEndDateInput', 'pastExpStatus', 'cancelEditExpBtn', 'savePastExpBtn'
+      'pastEndDateInput', 'pastExpStatus', 'cancelEditExpBtn', 'savePastExpBtn',
+      'adminAuthModal', 'closeAdminAuthBtn', 'authorizeAllPendingBtn', 'pendingEmailsList',
+      'manualAuthForm', 'manualEmailsInput', 'adminAuthStatus', 'submitManualAuthBtn'
     ].map(id => [id, document.getElementById(id)]));
 
     const LINKEDIN_ICON = `
@@ -530,8 +569,19 @@
       el.authBar.innerHTML = `
         <span class="user-badge">✓ ${escapeHTML(label)}</span>
         ${isAdmin() ? '<button type="button" class="btn-auth" data-auth="add">+ Add Alumnus</button>' : ''}
+        <button type="button" class="btn-auth secondary" id="openAdminAuthBtn" hidden>🔑 Manage Access</button>
         ${state.myProfile ? '<button type="button" class="btn-auth secondary" data-auth="edit">Edit my profile</button>' : ''}
         <button type="button" class="btn-auth secondary" data-auth="logout">Log out</button>`;
+
+      const adminAuthBtn = document.getElementById('openAdminAuthBtn');
+      if (adminAuthBtn) {
+        adminAuthBtn.hidden = !isAdmin();
+        adminAuthBtn.addEventListener('click', () => {
+          setStatus(el.adminAuthStatus);
+          el.adminAuthModal.showModal();
+          refreshPendingEmails();
+        });
+      }
     }
 
     /* ---------- Filters ---------- */
@@ -1015,6 +1065,79 @@
       await openProfileModal(activeProfileId);
     });
 
+    /* ---------- Admin email authorization modal ---------- */
+
+    async function refreshPendingEmails() {
+      el.pendingEmailsList.innerHTML = '<span style="color:#64748b;">Checking pending emails...</span>';
+      el.authorizeAllPendingBtn.hidden = true;
+
+      const { data, error } = await db.rpc('get_unauthorized_alumni');
+      if (error) {
+        el.pendingEmailsList.innerHTML = `<span style="color:#b91c1c;">${escapeHTML(error.message)}</span>`;
+        return;
+      }
+
+      pendingEmailRows = data || [];
+      if (!pendingEmailRows.length) {
+        el.pendingEmailsList.innerHTML = '<span style="color:#15803d;">✓ All emails in the directory are authorized!</span>';
+        return;
+      }
+
+      el.authorizeAllPendingBtn.hidden = false;
+      el.authorizeAllPendingBtn.textContent = `Authorize All (${pendingEmailRows.length})`;
+
+      el.pendingEmailsList.innerHTML = pendingEmailRows.map(row => `
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 4px; border-bottom:1px solid #e2e8f0;">
+          <div>
+            <div style="font-weight:600; color:#0f172a;">${escapeHTML(row.name || 'Unnamed')} <span style="font-weight:400; color:#64748b;">(${escapeHTML(row.batch || '—')})</span></div>
+            <div style="font-size:.8rem; color:#475569;">${escapeHTML(row.email)}</div>
+          </div>
+          <button type="button" class="btn-auth" data-auth-single="${escapeHTML(row.email)}" style="padding:4px 10px; font-size:.78rem;">Authorize</button>
+        </div>
+      `).join('');
+    }
+
+    async function runAuthorization(emails) {
+      setStatus(el.adminAuthStatus, 'Authorizing...');
+
+      const { data: count, error } = await db.rpc('authorize_emails', { target_emails: emails });
+      if (error) {
+        setStatus(el.adminAuthStatus, error.message, 'error');
+        return false;
+      }
+
+      setStatus(el.adminAuthStatus, `✓ Authorized ${count} new email(s) for OTP login.`, 'success');
+      await refreshPendingEmails();
+      return true;
+    }
+
+    el.closeAdminAuthBtn.addEventListener('click', () => el.adminAuthModal.close());
+
+    el.pendingEmailsList.addEventListener('click', async event => {
+      const btn = event.target.closest('[data-auth-single]');
+      if (!btn) return;
+      btn.disabled = true;
+      await runAuthorization([btn.dataset.authSingle]);
+    });
+
+    el.authorizeAllPendingBtn.addEventListener('click', async () => {
+      el.authorizeAllPendingBtn.disabled = true;
+      await runAuthorization(pendingEmailRows.map(r => r.email));
+      el.authorizeAllPendingBtn.disabled = false;
+    });
+
+    el.manualAuthForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      const raw = el.manualEmailsInput.value;
+      const emails = raw.split(/[\s,;]+/).map(e => e.trim()).filter(Boolean);
+      if (!emails.length) return;
+
+      el.submitManualAuthBtn.disabled = true;
+      const ok = await runAuthorization(emails);
+      el.submitManualAuthBtn.disabled = false;
+      if (ok) el.manualEmailsInput.value = '';
+    });
+
     async function deleteAlumnus(id, name) {
       if (!isAdmin() || !id) return;
       const label = clean(name) || 'this alumnus';
@@ -1029,7 +1152,7 @@
     }
 
     // Clicking the dimmed backdrop closes a dialog.
-    [el.loginModal, el.editModal, el.addModal, el.profileModal].forEach(dialog =>
+    [el.loginModal, el.editModal, el.addModal, el.profileModal, el.adminAuthModal].forEach(dialog =>
       dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); }));
     el.closeProfileBtn.addEventListener('click', () => el.profileModal.close());
 
