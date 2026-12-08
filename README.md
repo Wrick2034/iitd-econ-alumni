@@ -14,6 +14,7 @@ A lightweight, serverless alumni directory and career-tracking portal built for 
 | **Database & Auth** | **Supabase** (Project ID: `wejnllvjxqzykfqsboip`) | Stores alumni records, career progression history, Row-Level Security (RLS) rules, and 6-digit OTP authentication. |
 | **Email Delivery (SMTP)** | **Gmail (`msc.economics.iitd@gmail.com`)** | Sends 6-digit login OTPs via Supabase Custom SMTP and automated birthday wishes via GitHub Actions. |
 | **Daily Automation** | **GitHub Actions** (`.github/workflows/birthday-emails.yml`) | Runs daily at **8:30 AM IST** (`03:00 UTC`) to email alumni on their birthdays and keep the Supabase database active. |
+| **Cron Keep-Alive** | **GitHub Actions** (`.github/workflows/keep-alive.yml`) | Runs on the 1st of every month to push an empty commit so GitHub does not pause scheduled workflows after 60 days of inactivity. |
 
 ---
 
@@ -30,7 +31,7 @@ Access via **Supabase Dashboard → Table Editor** or **SQL Editor**:
   * **Access:** Readable by the general public (`anon`). Excludes `number`, `email`, and `birthday` to protect alumni privacy.
 * **`public.career_history` (Career Progression Table)**
   * **Columns:** `id`, `alumni_id`, `previous_company`, `previous_role`, `new_company`, `new_role`, `changed_at` (start date), `ended_at` (optional end date).
-  * **Access:** Publicly readable (`anon` and `authenticated`) so visitors can view career trajectories; writable only by the alumnus themselves or designated admins (`is_admin = true`).
+  * **Access:** Publicly readable (`anon` and `authenticated`) so visitors can view career trajectories; writable only by the alumnus themselves or designated admins.
   * **Automation:** A trigger (`on_alumni_career_change`) automatically logs a new timeline entry whenever an alumnus updates their `company` or `role`.
 
 ---
@@ -48,12 +49,13 @@ Access via **Supabase Dashboard → Table Editor** or **SQL Editor**:
    * Log in via **Alumni Login** using their registered email + 6-digit OTP.
    * Unlock phone numbers across the directory.
    * Can edit their own profile details (`company`, `role`, `number`, `linkedin`, `birthday`) and add/edit/remove roles on their own **Career Progression** timeline.
-4. **Portal Admins (`is_admin = true`: `souvikganguly125@gmail.com` & `msc.economics.iitd@gmail.com`)**
-   * Full administrative access to add, edit, or remove career history entries on any alumnus's profile and manage records via the Supabase Dashboard.
+4. **System Admins (`is_admin = true`)**
+   * Restricted exclusively to `souvikganguly125@gmail.com` and `msc.economics.iitd@gmail.com`.
+   * Full administrative access via Supabase Dashboard and portal login to add new batches, manage records, and update career timelines when requested.
 
 ---
 
-## 4. Common Admin & Handoff Tasks (How-To Guide)
+## 4. Common Admin Tasks (How-To Guide)
 
 ### A. Adding a New Batch or Individual Alumnus
 1. Open **Supabase Dashboard → Table Editor → `alumni`**.
@@ -61,27 +63,53 @@ Access via **Supabase Dashboard → Table Editor** or **SQL Editor**:
 3. Fill in `name`, `batch` (e.g., `2025-27`), `email`, `company`, `role`, `number`, `linkedin`, and `birthday` (`YYYY-MM-DD`).
 4. Click **Save**. The database trigger will automatically provision their OTP login access—no separate user creation step is needed.
 
-### B. Adding Collaborators / Transferring Ownership in Supabase
-If a faculty member or future coordinator needs dashboard access to manage the Supabase project:
-1. Log into [supabase.com](https://supabase.com/dashboard/sign-in) and select the **Organization** that owns the `iitd-econ-alumni` project (via the top-left breadcrumb or left sidebar).
-2. In the left sidebar under the Organization menu, open **Team** (or **Organization Settings → Team**).
-3. Click **Invite member** (top right) and enter the collaborator's email address (they will need a Supabase account linked to that email, created via GitHub or email).
-4. Choose their **Role**:
-   * **Developer:** Recommended if they need to edit table rows, run SQL queries, and view Auth users without changing billing or deleting the organization.
-   * **Administrator / Owner:** Recommended when transferring full project ownership and billing/deletion controls.
-5. Click **Send invitation**. Once accepted via email, the project appears automatically in their Supabase dashboard.
-
-### C. Updating Gmail SMTP or Birthday Email Credentials
+### B. Updating Gmail SMTP or Birthday Email Credentials
 If the password on `msc.economics.iitd@gmail.com` changes or a new Google App Password is generated:
 1. Log into `msc.economics.iitd@gmail.com` → **Google Account → Security → 2-Step Verification → App passwords** and generate a 16-character App Password.
 2. Update the password in **two places**:
    * **Supabase:** **Authentication → Emails → SMTP Settings** (Host: `smtp.gmail.com`, Port: `465`, Username: `msc.economics.iitd@gmail.com`).
    * **GitHub:** **Repository → Settings → Secrets and variables → Actions → Secrets** (`GMAIL_USER` and `GMAIL_APP_PASSWORD`).
 
-### D. Testing or Editing Birthday Emails
+### C. Testing or Keeping Birthday Emails Active
 * **Edit template:** Modify the HTML email body in `.github/workflows/birthday-emails.yml`.
 * **Manual test run:** Go to **GitHub → Actions → Daily Birthday Emails & Keep-Alive → Run workflow**.
-* **60-day GitHub cron note:** GitHub pauses scheduled workflows if a repository has zero commits for 60 days. Pushing a minor edit (or clicking **Enable workflow** in the Actions tab) keeps the daily birthday scheduler active.
+* **Automatic 60-day keep-alive (`.github/workflows/keep-alive.yml`):** GitHub pauses scheduled workflows if a repository has zero commits for 60 days. To prevent this automatically, create `.github/workflows/keep-alive.yml` with:
+
+```yaml
+name: Keep Repo & Cron Active
+
+on:
+  schedule:
+    # Runs on the 1st of every month at 00:00 UTC (resets GitHub's 60-day inactivity timer)
+    - cron: '0 0 1 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  keep-alive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Push empty keep-alive commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git commit --allow-empty -m "chore: keep scheduled workflows active"
+          git push
+```
+
+* **Manual re-enable (if ever paused):** Go to **GitHub → Actions → Daily Birthday Emails & Keep-Alive** and click **Enable workflow** on the top banner.
+
+### D. Adding Collaborators / Transferring Ownership in Supabase
+Supabase project access is managed at the **Organization** level:
+1. Log into [Supabase Dashboard](https://supabase.com/dashboard) and select the **Organization** owning the `iitd-econ-alumni` project (top-left breadcrumb or left sidebar).
+2. Navigate to **Team** (or **Organization Settings → Team**) and click **Invite member**.
+3. Enter the collaborator's email address and select a role:
+   * **Developer:** Can edit table rows, run SQL queries, and view Auth users without changing billing or deleting the organization.
+   * **Owner:** Full control over project ownership, billing, and team settings (required before removing a previous owner during handoff).
+4. Click **Send invitation**. Once accepted, the project appears automatically in their Supabase dashboard.
 
 ### E. Moving to a Custom Domain (e.g., `alumni.econ.iitd.ac.in`)
 1. **GitHub:** Go to **Settings → Pages → Custom domain**, enter the domain/subdomain, save, and enable **Enforce HTTPS**.
@@ -99,6 +127,7 @@ If the password on `msc.economics.iitd@gmail.com` changes or a new Google App Pa
 ├── alumni.json                             # Initial seed dataset used during database setup
 ├── .github/
 │   └── workflows/
-│       └── birthday-emails.yml             # Daily IST birthday emailer & Supabase keep-alive job
+│       ├── birthday-emails.yml             # Daily IST birthday emailer & Supabase keep-alive job
+│       └── keep-alive.yml                  # Monthly empty-commit workflow to keep cron active
 └── README.md                               # System documentation & maintenance guide
 ```
