@@ -447,6 +447,16 @@
         </div>
       </div>
 
+      <!-- Active Visitors -->
+      <div style="margin:14px 0;">
+        <strong style="font-size:.84rem; color:#1e293b; display:block; margin-bottom:6px;">
+          Active Visitors (View-Only Accounts)
+        </strong>
+        <div id="activeVisitorsList" style="max-height:140px; overflow-y:auto; border:1px solid #e2e8f0; border-radius:8px; padding:8px; background:#f8fafc; font-size:.84rem;">
+          Loading...
+        </div>
+      </div>
+
       <!-- Manual Email Entry -->
       <form id="manualAuthForm" style="margin-top:14px; padding-top:14px; border-top:1px solid #e2e8f0;">
         <div class="form-group">
@@ -575,10 +585,11 @@
       'addExperienceForm', 'expFormTitle', 'pastRoleInput', 'pastCompanyInput', 'pastDateInput',
       'pastEndDateInput', 'pastExpStatus', 'cancelEditExpBtn', 'savePastExpBtn',
       'adminAuthModal', 'closeAdminAuthBtn', 'authorizeAllPendingBtn', 'pendingEmailsList',
-      'manualAuthForm', 'manualEmailsInput', 'adminAuthStatus', 'submitManualAuthBtn',
-      'registerModal', 'registerForm', 'closeRegisterBtn', 'cancelRegisterBtn', 'regRoleType',
-      'regName', 'regEmail', 'studentRegFields', 'regBatch', 'regCompany', 'regRole',
-      'regNumber', 'regLinkedin', 'regBirthday', 'registerStatus', 'submitRegisterBtn'
+      'activeVisitorsList', 'manualAuthForm', 'manualEmailsInput', 'adminAuthStatus',
+      'submitManualAuthBtn', 'registerModal', 'registerForm', 'closeRegisterBtn',
+      'cancelRegisterBtn', 'regRoleType', 'regName', 'regEmail', 'studentRegFields', 'regBatch',
+      'regCompany', 'regRole', 'regNumber', 'regLinkedin', 'regBirthday', 'registerStatus',
+      'submitRegisterBtn'
     ].map(id => [id, document.getElementById(id)]));
 
     const LINKEDIN_ICON = `
@@ -663,6 +674,7 @@
           setStatus(el.adminAuthStatus);
           el.adminAuthModal.showModal();
           refreshPendingEmails();
+          refreshActiveVisitors();
         });
       }
     }
@@ -1243,6 +1255,43 @@
       }).join('');
     }
 
+    async function refreshActiveVisitors() {
+      el.activeVisitorsList.innerHTML = '<span style="color:#64748b;">Loading active visitors...</span>';
+      const { data, error } = await db.rpc('get_active_visitors');
+      if (error) {
+        el.activeVisitorsList.innerHTML = `<span style="color:#b91c1c;">${escapeHTML(error.message)}</span>`;
+        return;
+      }
+      const visitors = data || [];
+      if (!visitors.length) {
+        el.activeVisitorsList.innerHTML = '<span style="color:#64748b;">No active visitor accounts.</span>';
+        return;
+      }
+      el.activeVisitorsList.innerHTML = visitors.map(v => `
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:5px 4px; border-bottom:1px solid #e2e8f0;">
+          <span style="color:#0f172a; font-weight:500;">${escapeHTML(v.email)}</span>
+          <button type="button" class="btn-auth secondary" data-revoke-visitor="${escapeHTML(v.user_id)}" style="padding:3px 9px; font-size:.76rem; color:#b91c1c;">
+            Revoke
+          </button>
+        </div>
+      `).join('');
+    }
+
+    el.activeVisitorsList.addEventListener('click', async event => {
+      const btn = event.target.closest('[data-revoke-visitor]');
+      if (!btn) return;
+      btn.disabled = true;
+      setStatus(el.adminAuthStatus, 'Revoking visitor access...');
+      const { error } = await db.rpc('revoke_visitor_access', { target_user_id: btn.dataset.revokeVisitor });
+      if (error) {
+        btn.disabled = false;
+        setStatus(el.adminAuthStatus, error.message, 'error');
+        return;
+      }
+      setStatus(el.adminAuthStatus, '✓ Visitor access revoked.', 'success');
+      await refreshActiveVisitors();
+    });
+
     async function runAuthorization(emails) {
       setStatus(el.adminAuthStatus, 'Authorizing...');
 
@@ -1272,6 +1321,7 @@
         }
         setStatus(el.adminAuthStatus, '✓ Approved & authorized for OTP login!', 'success');
         await refreshPendingEmails();
+        await refreshActiveVisitors();
         await loadDirectory();
         return;
       }
