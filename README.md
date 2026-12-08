@@ -73,32 +73,7 @@ If the password on `msc.economics.iitd@gmail.com` changes or a new Google App Pa
 ### C. Testing or Keeping Birthday Emails Active
 * **Edit template:** Modify the HTML email body in `.github/workflows/birthday-emails.yml`.
 * **Manual test run:** Go to **GitHub → Actions → Daily Birthday Emails & Keep-Alive → Run workflow**.
-* **Automatic 60-day keep-alive (`.github/workflows/keep-alive.yml`):** GitHub pauses scheduled workflows if a repository has zero commits for 60 days. To prevent this automatically, create `.github/workflows/keep-alive.yml` with:
-
-```yaml
-name: Keep Repo & Cron Active
-
-on:
-  schedule:
-    # Runs on the 1st of every month at 00:00 UTC (resets GitHub's 60-day inactivity timer)
-    - cron: '0 0 1 * *'
-  workflow_dispatch:
-
-permissions:
-  contents: write
-
-jobs:
-  keep-alive:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Push empty keep-alive commit
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git commit --allow-empty -m "chore: keep scheduled workflows active"
-          git push
-```
+* **Automatic 60-day keep-alive (`.github/workflows/keep-alive.yml`):** GitHub pauses scheduled workflows if a repository has zero commits for 60 days. To prevent this automatically, created `.github/workflows/keep-alive.yml` to handle it.
 
 * **Manual re-enable (if ever paused):** Go to **GitHub → Actions → Daily Birthday Emails & Keep-Alive** and click **Enable workflow** on the top banner.
 
