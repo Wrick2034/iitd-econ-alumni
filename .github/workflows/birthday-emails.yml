@@ -127,7 +127,7 @@ jobs:
 
                   <div style="background-color: #f1f5f9; padding: 16px 24px; text-align: center; font-size: 12px; color: #64748b; border-top: 1px solid #e2e8f0;">
                     Warm regards,<br>
-                    <strong style="color: #334155;">M.Sc. Economics Alumni Network, IIT Delhi</strong>
+                    <strong style="color: #334155;">Economics Alumni Network, IIT Delhi</strong>
                   </div>
                 </div>
               </div>`;
@@ -137,7 +137,7 @@ jobs:
               `Warmest birthday wishes from your batchmates, faculty, and the entire IIT Delhi Economics Alumni Network!\n\n` +
               `We hope your day is filled with joy, good health, and celebration, and we wish you continued success in the year ahead.\n\n` +
               (directoryURL ? `Visit the Alumni Directory: ${directoryURL}\n\n` : '') +
-              `Warm regards,\nM.Sc. Economics Alumni Network, IIT Delhi`;
+              `Warm regards,\nEconomics Alumni Network, IIT Delhi`;
 
             // ---------- Send ----------
             const transporter = nodemailer.createTransport({
