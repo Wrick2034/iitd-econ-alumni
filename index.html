@@ -7,6 +7,8 @@
   <meta name="description" content="Explore and connect with graduates of the IIT Delhi Economics programme.">
   <title>IITD Economics Alumni Directory</title>
   <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
   <style>
     [hidden] { display: none !important; }
@@ -60,6 +62,36 @@
     .extra-contact { color: #64748b; font-size: .78rem; }
     .actions { display: flex; flex-wrap: wrap; gap: 8px; }
     .actions a { flex: 1; text-align: center; }
+
+    /* Alumni Map cluster pins & popups */
+    .city-cluster-pin {
+      background: #7f1d1d;
+      color: #fff;
+      border: 2.5px solid #fff;
+      border-radius: 50%;
+      font-weight: 700;
+      font-size: 13px;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+      transition: transform 0.15s ease;
+    }
+    .city-cluster-pin:hover {
+      transform: scale(1.15);
+      background: #991b1b;
+    }
+    .city-popup-list {
+      max-height: 210px;
+      overflow-y: auto;
+      margin-top: 6px;
+      padding-right: 4px;
+    }
+    .city-popup-item {
+      padding: 5px 0;
+      border-bottom: 1px solid #f1f5f9;
+      font-size: 12.5px;
+    }
+    .city-popup-item:last-child { border-bottom: none; }
 
     dialog.modal { width: min(92vw, 420px); padding: 24px; border: 1px solid #e2e8f0; border-radius: 14px; box-shadow: 0 20px 25px -5px rgb(0 0 0 / .15); }
     dialog.modal::backdrop { background: rgba(15, 23, 42, .55); }
@@ -263,6 +295,16 @@
         </select>
         <button id="resetBtn" class="reset-btn" type="button" hidden>Reset filters</button>
       </div>
+    </div>
+
+    <div style="display:flex; justify-content:flex-end; gap:8px; margin-bottom:14px;">
+      <button type="button" class="btn-auth" id="viewGridBtn">📇 Directory Grid</button>
+      <button type="button" class="btn-auth secondary" id="viewMapBtn">🌍 Alumni Map</button>
+    </div>
+
+    <div id="alumniMapSection" hidden style="margin-bottom:24px;">
+      <div id="alumniMap" style="height:460px; width:100%; border-radius:14px; border:1px solid #e2e8f0; z-index:1;"></div>
+      <p id="mapUnmappedNote" style="font-size:.8rem; color:#64748b; margin-top:8px;"></p>
     </div>
 
     <main id="directory" class="grid" aria-label="Alumni directory">
@@ -603,7 +645,8 @@
 
     const el = Object.fromEntries([
       'authBar', 'visitorBadge', 'searchInput', 'companyFilter', 'batchFilters', 'topCompanies',
-      'sortOrder', 'resetBtn', 'stats', 'directory', 'loginModal', 'emailStepForm',
+      'sortOrder', 'resetBtn', 'stats', 'viewGridBtn', 'viewMapBtn', 'alumniMapSection',
+      'alumniMap', 'mapUnmappedNote', 'directory', 'loginModal', 'emailStepForm',
       'loginEmailInput', 'emailStatus', 'sendOtpBtn', 'closeLoginBtn1', 'otpStepForm',
       'otpPromptText', 'otpCodeInput', 'otpStatus', 'backToEmailBtn', 'verifyOtpBtn', 'editModal',
       'editForm', 'editTitle', 'editSubtitle', 'editCompany', 'editRole', 'editCity', 'editNumber',
@@ -857,7 +900,161 @@
       el.directory.innerHTML = filtered.length
         ? filtered.map(cardHTML).join('')
         : `<p class="empty-state">No ${isFacultyFilter ? 'faculty' : 'alumni'} match your filters. Try a different search or reset the filters.</p>`;
+
+      if (!el.alumniMapSection.hidden) {
+        renderAlumniMap();
+      }
     }
+
+    /* ---------- Alumni Map (Leaflet + OpenStreetMap) ---------- */
+
+    const CITY_COORDS = {
+      'new delhi': [28.6139, 77.2090],
+      'delhi': [28.6139, 77.2090],
+      'ncr': [28.5355, 77.3910],
+      'gurgaon': [28.4595, 77.0266],
+      'gurugram': [28.4595, 77.0266],
+      'noida': [28.5355, 77.3910],
+      'mumbai': [19.0760, 72.8777],
+      'bengaluru': [12.9716, 77.5946],
+      'bangalore': [12.9716, 77.5946],
+      'hyderabad': [17.3850, 78.4867],
+      'chennai': [13.0827, 80.2707],
+      'kolkata': [22.5726, 88.3639],
+      'pune': [18.5204, 73.8567],
+      'ahmedabad': [23.0225, 72.5714],
+      'london': [51.5072, -0.1276],
+      'new york': [40.7128, -74.0060],
+      'singapore': [1.3521, 103.8198],
+      'dubai': [25.2048, 55.2708],
+      'toronto': [43.6532, -79.3832],
+      'washington': [38.9072, -77.0369]
+    };
+
+    let mapInstance = null;
+    let mapMarkersLayer = null;
+
+    async function resolveCityCoords(cityName) {
+      const key = cityName.trim().toLowerCase();
+      if (CITY_COORDS[key]) return CITY_COORDS[key];
+
+      const cacheKey = `geo_${key}`;
+      try {
+        const cached = localStorage.getItem(cacheKey);
+        if (cached) return JSON.parse(cached);
+      } catch {}
+
+      try {
+        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(cityName)}`);
+        const data = await res.json();
+        if (data && data[0]) {
+          const coords = [parseFloat(data[0].lat), parseFloat(data[0].lon)];
+          try { localStorage.setItem(cacheKey, JSON.stringify(coords)); } catch {}
+          return coords;
+        }
+      } catch {}
+      return null;
+    }
+
+    async function renderAlumniMap() {
+      if (!window.L) {
+        el.mapUnmappedNote.textContent = 'Map library failed to load. Check your network connection.';
+        return;
+      }
+
+      if (!mapInstance) {
+        mapInstance = L.map('alumniMap').setView([22.5, 79.0], 4);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+          attribution: '&copy; OpenStreetMap &copy; CARTO',
+          maxZoom: 18
+        }).addTo(mapInstance);
+        mapMarkersLayer = L.layerGroup().addTo(mapInstance);
+      }
+
+      mapMarkersLayer.clearLayers();
+
+      const visibleAlumni = getFilteredAlumni();
+      const cityGroups = new Map();
+      let unmappedCount = 0;
+
+      for (const person of visibleAlumni) {
+        const rawCity = clean(person.city);
+        if (!rawCity) {
+          unmappedCount++;
+          continue;
+        }
+        const normKey = rawCity.toLowerCase();
+        if (!cityGroups.has(normKey)) {
+          cityGroups.set(normKey, { label: rawCity, members: [] });
+        }
+        cityGroups.get(normKey).members.push(person);
+      }
+
+      for (const [, group] of cityGroups) {
+        const coords = await resolveCityCoords(group.label);
+        if (!coords) continue;
+
+        const count = group.members.length;
+        const size = count >= 10 ? 38 : count >= 3 ? 32 : 26;
+
+        const icon = L.divIcon({
+          className: '',
+          html: `<div class="city-cluster-pin" style="width:${size}px;height:${size}px;">${count}</div>`,
+          iconSize: [size, size],
+          iconAnchor: [size / 2, size / 2]
+        });
+
+        const popupHTML = `
+          <div style="min-width:200px; font-family:inherit;">
+            <strong style="font-size:14px; color:#7f1d1d;">📍 ${escapeHTML(group.label)} (${count})</strong>
+            <div class="city-popup-list">
+              ${group.members.map(m => `
+                <div class="city-popup-item">
+                  <div style="font-weight:600; color:#0f172a;">
+                    <a href="#" data-view-profile="${escapeHTML(m.id)}" style="color:#0f172a; text-decoration:underline;">${escapeHTML(m.name)}</a>
+                    <span style="font-weight:400; color:#64748b;">(${escapeHTML(m.batch || '')})</span>
+                  </div>
+                  <div style="color:#475569; font-size:11.5px;">${escapeHTML([m.role, m.company].filter(Boolean).join(' • '))}</div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+
+        const marker = L.marker(coords, { icon }).bindPopup(popupHTML, { closeButton: true });
+        marker.on('mouseover', function () { this.openPopup(); });
+        marker.on('click', function () { this.openPopup(); });
+        marker.addTo(mapMarkersLayer);
+      }
+
+      el.mapUnmappedNote.textContent = unmappedCount > 0
+        ? `${unmappedCount} alumni in the current view haven't added their city yet.`
+        : '';
+
+      setTimeout(() => mapInstance.invalidateSize(), 100);
+    }
+
+    el.viewMapBtn.addEventListener('click', () => {
+      el.alumniMapSection.hidden = false;
+      el.directory.hidden = true;
+      el.viewMapBtn.classList.remove('secondary');
+      el.viewGridBtn.classList.add('secondary');
+      renderAlumniMap();
+    });
+
+    el.viewGridBtn.addEventListener('click', () => {
+      el.alumniMapSection.hidden = true;
+      el.directory.hidden = false;
+      el.viewGridBtn.classList.remove('secondary');
+      el.viewMapBtn.classList.add('secondary');
+    });
+
+    el.alumniMapSection.addEventListener('click', event => {
+      const profileLink = event.target.closest('[data-view-profile]');
+      if (!profileLink) return;
+      event.preventDefault();
+      openProfileModal(profileLink.dataset.viewProfile);
+    });
 
     function revealContact(button) {
       if (!isAuthenticated()) return;
