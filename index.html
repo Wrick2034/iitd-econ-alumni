@@ -239,7 +239,7 @@
       <h1>Alumni Directory</h1>
       <p class="subtitle">Connect with batchmates across finance, consulting, policy, and research.</p>
       <div class="controls">
-        <input type="search" id="searchInput" placeholder="Search by name, role, company, or batch..."
+        <input type="search" id="searchInput" placeholder="Search by name, role, company, city, or batch..."
                aria-label="Search alumni" autocomplete="off">
         <select id="companyFilter" aria-label="Filter by company">
           <option value="All">All Companies</option>
@@ -316,6 +316,10 @@
         <input type="text" id="editRole" placeholder="e.g. Manager, Data Scientist">
       </div>
       <div class="form-group">
+        <label for="editCity">Current City</label>
+        <input type="text" id="editCity" placeholder="e.g. Mumbai, Bengaluru, New Delhi, London">
+      </div>
+      <div class="form-group">
         <label for="editNumber">Phone number</label>
         <input type="tel" id="editNumber" placeholder="e.g. 98765 43210">
       </div>
@@ -355,6 +359,10 @@
       <div class="form-group">
         <label for="addRole">Role / designation</label>
         <input type="text" id="addRole" placeholder="e.g. Analyst, Economist">
+      </div>
+      <div class="form-group">
+        <label for="addCity">Current City</label>
+        <input type="text" id="addCity" placeholder="e.g. Mumbai, Bengaluru, New Delhi, London">
       </div>
       <div class="form-group">
         <label for="addEmail">Email address</label>
@@ -515,6 +523,10 @@
           <input type="text" id="regRole" placeholder="e.g. Analyst, M.Sc. Student">
         </div>
         <div class="form-group">
+          <label for="regCity">Current City</label>
+          <input type="text" id="regCity" placeholder="e.g. Mumbai, Bengaluru, New Delhi, London">
+        </div>
+        <div class="form-group">
           <label for="regNumber">Phone Number (visible only to logged-in members)</label>
           <input type="tel" id="regNumber" placeholder="+91 98765 43210">
         </div>
@@ -566,7 +578,7 @@
       'indian institute of technology delhi',
       'iit delhi'
     ]);
-    const DIRECTORY_COLUMNS = 'id,name,batch,company,role,linkedin';
+    const DIRECTORY_COLUMNS = 'id,name,batch,company,role,city,linkedin';
     const PRIVATE_COLUMNS = `${DIRECTORY_COLUMNS},email,number,birthday,is_admin`;
 
     const configured = Boolean(window.supabase) && !SUPABASE_URL.includes('YOUR-PROJECT-REF');
@@ -594,9 +606,9 @@
       'sortOrder', 'resetBtn', 'stats', 'directory', 'loginModal', 'emailStepForm',
       'loginEmailInput', 'emailStatus', 'sendOtpBtn', 'closeLoginBtn1', 'otpStepForm',
       'otpPromptText', 'otpCodeInput', 'otpStatus', 'backToEmailBtn', 'verifyOtpBtn', 'editModal',
-      'editForm', 'editTitle', 'editSubtitle', 'editCompany', 'editRole', 'editNumber',
+      'editForm', 'editTitle', 'editSubtitle', 'editCompany', 'editRole', 'editCity', 'editNumber',
       'editLinkedin', 'editStatus', 'saveEditBtn', 'closeEditBtn', 'editBirthday',
-      'addModal', 'addForm', 'addName', 'addBatch', 'addCompany', 'addRole', 'addEmail',
+      'addModal', 'addForm', 'addName', 'addBatch', 'addCompany', 'addRole', 'addCity', 'addEmail',
       'addNumber', 'addLinkedin', 'addBirthday', 'addStatus', 'saveAddBtn', 'closeAddBtn',
       'profileModal', 'pmAvatar', 'pmName', 'pmBatch', 'pmMeta', 'pmTimeline', 'closeProfileBtn',
       'addExperienceForm', 'expFormTitle', 'pastRoleInput', 'pastCompanyInput', 'pastDateInput',
@@ -605,9 +617,9 @@
       'activeVisitorsList', 'manualAuthForm', 'manualEmailsInput', 'adminAuthStatus',
       'submitManualAuthBtn', 'registerModal', 'registerForm', 'closeRegisterBtn',
       'cancelRegisterBtn', 'regRoleType', 'regName', 'regEmail', 'studentRegFields', 'regBatch',
-      'regCompany', 'regRole', 'regNumber', 'regLinkedin', 'regBirthday', 'visitorRegFields',
-      'regVisitDuration', 'customExpiryGroup', 'regCustomExpiry', 'registerStatus',
-      'submitRegisterBtn'
+      'regCompany', 'regRole', 'regCity', 'regNumber', 'regLinkedin', 'regBirthday',
+      'visitorRegFields', 'regVisitDuration', 'customExpiryGroup', 'regCustomExpiry',
+      'registerStatus', 'submitRegisterBtn'
     ].map(id => [id, document.getElementById(id)]));
 
     const LINKEDIN_ICON = `
@@ -740,8 +752,8 @@
       const isFacultyFilter = state.batch.toLowerCase() === 'faculty';
       // Phone numbers are searchable only once signed in (they aren't loaded otherwise).
       const fields = isAuthenticated()
-        ? ['name', 'batch', 'company', 'role', 'number']
-        : ['name', 'batch', 'company', 'role'];
+        ? ['name', 'batch', 'company', 'role', 'city', 'number']
+        : ['name', 'batch', 'company', 'role', 'city'];
 
       return state.alumni
         .filter(person => {
@@ -781,6 +793,7 @@
       const batch = clean(person.batch);
       const company = clean(person.company);
       const role = clean(person.role);
+      const city = clean(person.city);
       const phone = clean(person.number);
       const directURL = getSafeURL(person.linkedin);
       const isOwnCard = state.myProfile && person.id === state.myProfile.id;
@@ -814,6 +827,7 @@
           ${batch ? `<p class="batch-tag">${escapeHTML(batch)}</p>` : ''}
           ${company ? `<p class="company-name">🏢 ${escapeHTML(company)}</p>` : '<p class="company-empty">Organisation not listed</p>'}
           ${role ? `<p class="role-name">💼 ${escapeHTML(role)}</p>` : ''}
+          ${city ? `<p class="role-name">📍 ${escapeHTML(city)}</p>` : ''}
           <div class="contact-area">${contactHTML}</div>
           <button type="button" class="btn-edit-card btn-view-profile" data-view-profile="${escapeHTML(person.id)}">
             📈 View Career &amp; Profile
@@ -1039,6 +1053,7 @@
         batch: isStudent ? el.regBatch.value.trim() : null,
         company: isStudent ? el.regCompany.value.trim() : null,
         role: isStudent ? el.regRole.value.trim() : null,
+        city: isStudent ? el.regCity.value.trim() : null,
         number: isStudent ? el.regNumber.value.trim() : null,
         linkedin: isStudent ? el.regLinkedin.value.trim() : null,
         birthday: isStudent && el.regBirthday.value ? el.regBirthday.value : null,
@@ -1072,6 +1087,7 @@
         : 'Update this alumnus record and save changes.';
       el.editCompany.value = targetProfile.company || '';
       el.editRole.value = targetProfile.role || '';
+      el.editCity.value = targetProfile.city || '';
       el.editNumber.value = targetProfile.number || '';
       el.editLinkedin.value = targetProfile.linkedin || '';
       el.editBirthday.value = targetProfile.birthday || '';
@@ -1121,6 +1137,7 @@
       const metaItems = [
         person.company ? `<div><strong>Current Org:</strong> ${escapeHTML(person.company)}</div>` : '',
         person.role ? `<div><strong>Current Role:</strong> ${escapeHTML(person.role)}</div>` : '',
+        person.city ? `<div><strong>Current City:</strong> ${escapeHTML(person.city)}</div>` : '',
         isAuthenticated() && person.number ? `<div><strong>Phone:</strong> ${escapeHTML(person.number)}</div>` : '',
         isAuthenticated() && person.email ? `<div><strong>Email:</strong> ${escapeHTML(person.email)}</div>` : ''
       ].filter(Boolean);
@@ -1316,7 +1333,7 @@
             <div>
               <div style="font-weight:600; color:#0f172a;">${escapeHTML(row.name)} ${typeTag}</div>
               <div style="font-size:.8rem; color:#475569;">${escapeHTML(row.email)}</div>
-              ${row.company || row.role ? `<div style="font-size:.76rem; color:#64748b;">${escapeHTML([row.role, row.company].filter(Boolean).join(' @ '))}</div>` : ''}
+              ${row.company || row.role || row.city ? `<div style="font-size:.76rem; color:#64748b;">${escapeHTML([row.role, row.company, row.city].filter(Boolean).join(' • '))}</div>` : ''}
             </div>
             <div style="display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:6px;">
               ${expiryControl}
@@ -1475,7 +1492,7 @@
         case 'login':  openLogin(); break;
         case 'add':    openAddModal(); break;
         case 'edit':   openEditModal(state.myProfile); break;
-        case 'logout': await db.auth.signOut(); break; // the auth listener below reloads the directory
+        case 'logout': await db.auth.signOut({ scope: 'local' }); break; // the auth listener below reloads the directory
       }
     }
     el.authBar.addEventListener('click', handleAuthClick);
@@ -1562,6 +1579,7 @@
       const payload = {
         company: el.editCompany.value.trim(),
         role: el.editRole.value.trim(),
+        city: el.editCity.value.trim(),
         number: el.editNumber.value.trim(),
         linkedin: linkedinRaw,
         birthday: el.editBirthday.value || target.birthday || null,
@@ -1607,6 +1625,7 @@
         batch: el.addBatch.value.trim(),
         company: el.addCompany.value.trim(),
         role: el.addRole.value.trim(),
+        city: el.addCity.value.trim() || null,
         email: email || null,
         number: el.addNumber.value.trim(),
         linkedin: linkedinRaw,
