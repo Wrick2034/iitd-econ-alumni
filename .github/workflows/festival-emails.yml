@@ -1,0 +1,253 @@
+name: Festival Wishes Email
+
+on:
+  schedule:
+    # Runs daily at 03:30 UTC (9:00 AM IST) and checks if today is a festival
+    - cron: '30 3 * * *'
+  workflow_dispatch:
+    inputs:
+      festival:
+        description: 'Which festival email to send?'
+        type: choice
+        required: true
+        options:
+          - christmas
+          - new_year
+          - holi
+          - diwali
+      dry_run:
+        description: 'Dry run (log who would get an email, send nothing)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: festival-emails
+  cancel-in-progress: false
+
+jobs:
+  send-festival-wishes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Install Nodemailer
+        run: npm install --no-save --no-audit --no-fund nodemailer@6.9.16
+
+      - name: Check festival date and send emails
+        uses: actions/github-script@v7
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          DIRECTORY_URL: ${{ vars.DIRECTORY_URL }}
+          MANUAL_FESTIVAL: ${{ inputs.festival }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        with:
+          script: |
+            const nodemailer = require('nodemailer');
+            const env = process.env;
+            const dryRun = env.DRY_RUN === 'true';
+
+            // ---------- Today's date in IST ----------
+            const istDate = new Intl.DateTimeFormat('en-CA', {
+              timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit'
+            }).format(new Date()); // YYYY-MM-DD
+            const [year, month, day] = istDate.split('-');
+            const mmdd = `${month}-${day}`;
+            const yyyymmdd = `${year}${month}${day}`;
+
+            // ---------- Detect today's festival ----------
+            let festival = env.MANUAL_FESTIVAL || '';
+
+            if (!festival) {
+              // Fixed-date festivals (no network call needed)
+              if (mmdd === '12-25') festival = 'christmas';
+              else if (mmdd === '01-01') festival = 'new_year';
+              else if (month === '02' || month === '03' || month === '10' || month === '11') {
+                // Only fetch Google's Indian Holidays feed during Holi/Diwali months
+                const icsUrl = 'https://calendar.google.com/calendar/ical/en.indian%23holiday%40group.v.calendar.google.com/public/basic.ics';
+                const icsRes = await fetch(icsUrl);
+                if (!icsRes.ok) {
+                  throw new Error(`Failed to fetch Google Holiday Calendar: ${icsRes.status}`);
+                }
+                const icsText = await icsRes.text();
+                const events = icsText.split('BEGIN:VEVENT').slice(1);
+
+                for (const ev of events) {
+                  const dateMatch = /DTSTART;VALUE=DATE:(\d{8})/.exec(ev);
+                  const summaryMatch = /SUMMARY:(.+)/.exec(ev);
+                  if (!dateMatch || !summaryMatch) continue;
+
+                  if (dateMatch[1] === yyyymmdd) {
+                    const summary = summaryMatch[1].trim().toLowerCase();
+                    if (summary === 'holi') {
+                      festival = 'holi';
+                      break;
+                    }
+                    if (summary === 'diwali/deepavali' || summary === 'diwali' || summary === 'deepavali') {
+                      festival = 'diwali';
+                      break;
+                    }
+                  }
+                }
+              }
+            }
+
+            if (!festival) {
+              console.log(`No festival scheduled for today (${istDate}). Exiting.`);
+              return;
+            }
+
+            // ---------- Templates ----------
+            const escapeHTML = (value) => String(value ?? '').replace(/[&<>"']/g, ch => ({
+              '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            })[ch]);
+
+            const directoryURL = /^https?:\/\//i.test(env.DIRECTORY_URL || '') ? env.DIRECTORY_URL.trim() : '';
+
+            const templates = {
+              christmas: {
+                gradient: 'linear-gradient(135deg, #14532d 0%, #7f1d1d 100%)',
+                subject: (n) => `Merry Christmas, ${n}! 🎄 (Statistically significant joy ahead)`,
+                heading: (n) => `Merry Christmas, ${escapeHTML(n)}! 🎄✨`,
+                body: `
+                  <p>Good news: our annual holiday forecast is in, and all models are statistically significant at the <strong>1% joy level</strong>.</p>
+                  <ul style="padding-left: 20px; margin: 12px 0 18px;">
+                    <li style="margin-bottom: 6px;">📈 <strong>Diminishing stress</strong> and <strong>increasing marginal happiness</strong></li>
+                    <li style="margin-bottom: 6px;">🎁 Zero <strong>deadweight loss</strong> on your holiday shopping</li>
+                    <li style="margin-bottom: 6px;">☕ Plenty of cozy chai, good food, and zero Excel crashes</li>
+                  </ul>`,
+                cta: 'Catch up on the Alumni Directory →',
+                signoff: 'With warm (and ceteris paribus) regards,'
+              },
+              new_year: {
+                gradient: 'linear-gradient(135deg, #0f172a 0%, #7f1d1d 100%)',
+                subject: (n) => `Happy New Year ${year}, ${n}! 🥂 (Our baseline forecast looks great)`,
+                heading: (n) => `Happy New Year ${year}, ${escapeHTML(n)}! 🥂✨`,
+                body: `
+                  <p>A fresh year means a clean dataset, new priors, and a much better <strong>signal-to-noise ratio</strong> in life!</p>
+                  <ul style="padding-left: 20px; margin: 12px 0 18px;">
+                    <li style="margin-bottom: 6px;">🚀 <strong>Compound growth</strong> in health, career, and good memories</li>
+                    <li style="margin-bottom: 6px;">⚖️ High <strong>utility</strong> from every weekend and zero sunk-cost guilt</li>
+                    <li style="margin-bottom: 6px;">📊 May all your resolutions stay <strong>above trend</strong></li>
+                  </ul>`,
+                cta: 'Reconnect on the Alumni Directory →',
+                signoff: 'Cheers to a high-alpha year ahead,'
+              },
+              holi: {
+                gradient: 'linear-gradient(135deg, #be185d 0%, #7e22ce 50%, #0284c7 100%)',
+                subject: (n) => `Happy Holi, ${n}! 🎨 (Wishing you a vibrant, non-linear year)`,
+                heading: (n) => `Happy Holi, ${escapeHTML(n)}! 🎨🌈`,
+                body: `
+                  <p>Wishing you a festival of colors that is brighter than a scatter plot with zero outliers!</p>
+                  <ul style="padding-left: 20px; margin: 12px 0 18px;">
+                    <li style="margin-bottom: 6px;">🌈 High variance in colors, zero variance in happiness</li>
+                    <li style="margin-bottom: 6px;">🍬 Unlimited gujiya with <strong>no diminishing marginal utility</strong></li>
+                    <li style="margin-bottom: 6px;">🤝 Great memories with friends, family, and fellow IITD Econ alums</li>
+                  </ul>`,
+                cta: 'Say hi on the Alumni Directory →',
+                signoff: 'Colorful regards,'
+              },
+              diwali: {
+                gradient: 'linear-gradient(135deg, #7f1d1d 0%, #b45309 100%)',
+                subject: (n) => `Happy Diwali, ${n}! 🪔 (May your prosperity compound)`,
+                heading: (n) => `Happy Diwali, ${escapeHTML(n)}! 🪔✨`,
+                body: `
+                  <p>Warmest Diwali wishes from your batchmates, faculty, and the entire <strong>IIT Delhi Economics Alumni Network</strong>!</p>
+                  <ul style="padding-left: 20px; margin: 12px 0 18px;">
+                    <li style="margin-bottom: 6px;">🪔 Lights bright enough to solve any identification problem</li>
+                    <li style="margin-bottom: 6px;">✨ Steady, sustainable growth in health, peace, and prosperity</li>
+                    <li style="margin-bottom: 6px;">🍬 Maximum utility from every mithai box</li>
+                  </ul>`,
+                cta: 'Visit the Alumni Directory →',
+                signoff: 'With warm festive regards,'
+              }
+            };
+
+            const t = templates[festival];
+
+            // ---------- Fetch all alumni with an email ----------
+            const key = env.SUPABASE_SERVICE_KEY;
+            const headers = { apikey: key };
+            if (key.startsWith('eyJ')) headers.Authorization = `Bearer ${key}`;
+
+            const res = await fetch(`${env.SUPABASE_URL}/rest/v1/alumni?select=name,email&email=not.is.null`, { headers });
+            if (!res.ok) throw new Error(`Supabase fetch failed: ${res.status} ${await res.text()}`);
+
+            const alumni = await res.json();
+            const seen = new Set();
+            const recipients = alumni.filter(p => {
+              const email = String(p.email || '').trim().toLowerCase();
+              if (!email || seen.has(email)) return false;
+              seen.add(email);
+              return true;
+            });
+
+            if (!recipients.length) {
+              console.log('No alumni with email addresses found.');
+              return;
+            }
+
+            if (dryRun) {
+              console.log(`DRY RUN [${festival}]: would email ${recipients.length} alum(s):`);
+              recipients.forEach(p => console.log(` - ${p.name} <${p.email}>`));
+              return;
+            }
+
+            const buildHTML = (name) => `
+              <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; background-color: #f8fafc; padding: 32px 16px;">
+                <div style="max-width: 540px; margin: 0 auto; background: #ffffff; border-radius: 14px; overflow: hidden; border: 1px solid #e2e8f0;">
+                  <div style="background: ${t.gradient}; padding: 30px 24px; text-align: center; color: #ffffff;">
+                    <p style="margin: 0 0 8px; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; color: #fde68a; font-weight: 700;">
+                      Economics • IIT Delhi
+                    </p>
+                    <h1 style="margin: 0; font-size: 26px; font-weight: 700;">${t.heading(name)}</h1>
+                  </div>
+                  <div style="padding: 28px 24px; color: #334155; font-size: 15px; line-height: 1.65;">
+                    <p style="margin-top: 0;">Dear <strong>${escapeHTML(name)}</strong>,</p>
+                    ${t.body}
+                    ${directoryURL ? `
+                    <div style="text-align: center; margin: 28px 0 12px;">
+                      <a href="${escapeHTML(directoryURL)}"
+                         style="display: inline-block; background-color: #7f1d1d; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; padding: 12px 24px; border-radius: 8px;">
+                        ${t.cta}
+                      </a>
+                    </div>` : ''}
+                  </div>
+                  <div style="background-color: #f1f5f9; padding: 16px 24px; text-align: center; font-size: 12px; color: #64748b; border-top: 1px solid #e2e8f0;">
+                    ${t.signoff}<br>
+                    <strong style="color: #334155;">Economics Alumni Network, IIT Delhi</strong>
+                  </div>
+                </div>
+              </div>`;
+
+            const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+            const transporter = nodemailer.createTransport({
+              service: 'gmail',
+              auth: { user: env.GMAIL_USER, pass: env.GMAIL_APP_PASSWORD }
+            });
+            await transporter.verify();
+
+            const failures = [];
+            for (const person of recipients) {
+              const name = String(person.name || '').replace(/\s+/g, ' ').trim() || 'Alumnus';
+              try {
+                await transporter.sendMail({
+                  from: `"IITD Economics Alumni" <${env.GMAIL_USER}>`,
+                  to: person.email,
+                  subject: t.subject(name),
+                  html: buildHTML(name)
+                });
+                console.log(`Sent ${festival} email to ${name} (${person.email})`);
+              } catch (error) {
+                failures.push(person.email);
+                core.warning(`Could not email ${person.email}: ${error.message}`);
+              }
+              await sleep(1200);
+            }
+
+            console.log(`Done [${festival}]: ${recipients.length - failures.length} sent, ${failures.length} failed.`);
+            if (failures.length) core.setFailed(`${failures.length} ${festival} email(s) failed to send.`);
